@@ -42,33 +42,46 @@ int ternary_dot(const int8_t *w, const int *x, int n)
     return ans;
 }
 
-int binary_dot(const int8_t *b, const int *x, int n) {
+int binary_dot(const int8_t *b, const int *x, int n)
+{
 
     int accum = 0;
 
-    for (int i = 0; i<n; i++){
-        switch (b[i]){
-            case 1:
+    for (int i = 0; i < n; i++)
+    {
+        switch (b[i])
+        {
+        case 1:
             accum += x[i];
             break;
 
-            case -1:
+        case -1:
             accum -= x[i];
             break;
 
-            default:
-            printf("Error in %d",x[i]);
+        default:
+            printf("Error in %d", x[i]);
             break;
         }
-      
     }
 
-    return accum; 
-
+    return accum;
 }
 
-int main()
+uint8_t pack8(const int8_t *b)
 {
+    uint8_t package = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        uint8_t bit = (b[i] + 1) >> 1;
+        package = (package << 1) | bit;
+    }
+    return package;
+}
+
+void testing_dot()
+{
+
     srand(67);
     int N = 1000;
     int n = 8;
@@ -81,10 +94,10 @@ int main()
     while (N)
     {
         for (int i = 0; i < n; i++)
-        {   
+        {
             b1[i] = rand() % 2 * 2 - 1;
-            b2[i] = rand() % 2*2 -1;
-            w[i] = (b1[i]+b2[i])/2;
+            b2[i] = rand() % 2 * 2 - 1;
+            w[i] = (b1[i] + b2[i]) / 2;
             x[i] = (rand() % 21) - 10;
         }
 
@@ -100,8 +113,29 @@ int main()
     }
     if (mismatch == 0)
     {
-        printf("All 1000 test cases Passed");
+        printf("All 1000 test cases Passed for Dot test\n");
     }
+}
 
+void testing_encoding()
+{
+
+    int8_t b[8] = {+1, -1, +1, +1, -1, -1, +1, -1};
+    int truth = 178;
+    uint8_t ans = pack8(b);
+    if (truth == ans)
+    {
+        printf("encoding works %d is genrated vs %d\n", ans, truth);
+    }
+    else
+    {
+        printf("Encoding does not work %d is genrated vs %d\n", ans, truth);
+    }
+}
+
+int main()
+{
+    testing_dot();
+    testing_encoding();
     return 0;
 }
