@@ -42,7 +42,30 @@ int ternary_dot(const int8_t *w, const int *x, int n)
     return ans;
 }
 
-// rand() % 3 - 1 (that gives -1, 0 or 1) and x[i] with rand() % 21 - 10, for n = 8.
+int binary_dot(const int8_t *b, const int *x, int n) {
+
+    int accum = 0;
+
+    for (int i = 0; i<n; i++){
+        switch (b[i]){
+            case 1:
+            accum += x[i];
+            break;
+
+            case -1:
+            accum -= x[i];
+            break;
+
+            default:
+            printf("Error in %d",x[i]);
+            break;
+        }
+      
+    }
+
+    return accum; 
+
+}
 
 int main()
 {
@@ -51,17 +74,21 @@ int main()
     int n = 8;
     int8_t w[n];
     int x[n];
+    int8_t b1[n];
+    int8_t b2[n];
     int mismatch = 0;
 
     while (N)
     {
         for (int i = 0; i < n; i++)
-        {
-            w[i] = (rand() % 3) - 1;
+        {   
+            b1[i] = rand() % 2 * 2 - 1;
+            b2[i] = rand() % 2*2 -1;
+            w[i] = (b1[i]+b2[i])/2;
             x[i] = (rand() % 21) - 10;
         }
 
-        int test = ternary_dot(w, x, n);
+        int test = (binary_dot(b1, x, n) + binary_dot(b2, x, n)) / 2;
         int truth = ternary_dot_ref(w, x, n);
 
         if (truth != test)
