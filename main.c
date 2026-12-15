@@ -320,8 +320,6 @@ void testing_encoding()
 }
 
 
-void forward_pass()
-
 int main()
 {
     testing_dot();
