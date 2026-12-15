@@ -319,6 +319,62 @@ void testing_encoding()
     }
 }
 
+int forward(const int *img, int H, int W,
+            const int8_t *cb1, const int8_t *cb2, int K,
+            const int8_t *lb1, const int8_t *lb2, const int *bias, int classes,
+            int *scores)
+{
+    int out_H = H - K + 1;
+    int out_W = W - K + 1;
+    int image_payload = out_H * out_W;
+
+    int *out = (int *)malloc(image_payload * sizeof(int));
+    if (!out)
+    {
+        return -1;
+    }
+    conv2d(img, cb1, cb2, out, H, W, K);
+    relu(out, image_payload);
+    linear(lb1, lb2, bias, out, scores, image_payload, classes);
+
+    free(out);
+
+    return argmax(scores, classes);
+}
+
+void testing_forward()
+{
+    int example_img[25] = {
+        1, 2, 0, 1, 3,
+        0, 1, 2, 1, 0,
+        2, 0, 1, 3, 1,
+        1, 1, 0, 2, 2,
+        0, 3, 1, 0, 1};
+
+    int8_t cb1[9] = {1, 1, -1, 1, 1, -1, 1, 1, -1};
+    int8_t cb2[9] = {1, -1, -1, 1, -1, -1, 1, -1, -1};
+    int8_t lb1[18] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1};
+    int8_t lb2[18] = {-1, -1, -1, -1, -1, -1, 1, -1, -1, 1, 1, 1, 1, 1, 1, -1, -1, -1};
+
+    int scores[2];
+    int bias[2] = {0, 3};
+
+    int pred_no_bias = forward(example_img, 5, 5, cb1, cb2, 3, lb1, lb2, NULL, 2, scores);
+    int s0_a = scores[0], s1_a = scores[1];
+
+    int pred_with_bias = forward(example_img, 5, 5, cb1, cb2, 3, lb1, lb2, bias, 2, scores);
+    int s0_b = scores[0], s1_b = scores[1];
+
+    if (pred_no_bias == 0 && s0_a == 1 && s1_a == -1 &&
+        pred_with_bias == 1 && s0_b == 1 && s1_b == 2)
+    {
+        printf("End-to-End Forward Pass Passed!\n");
+    }
+    else
+    {
+        printf("Forward Pass Failed!\n");
+    }
+}
 
 int main()
 {
@@ -326,5 +382,6 @@ int main()
     testing_encoding();
     testing_convnxn();
     testing_linear_argmax();
+    testing_forward();
     return 0;
 }
