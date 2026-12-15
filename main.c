@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+
 int ternary_dot_ref(const int8_t *w, const int *x, int n)
 {
 
@@ -79,6 +80,72 @@ uint8_t pack8(const int8_t *b)
     return package;
 }
 
+void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int Height, int Width, int Kernel)
+
+{
+
+    int kernal_size = Kernel * Kernel;
+    int out_H = Height - Kernel + 1;
+    int out_W = Width - Kernel + 1;
+
+    int *window = (int *)malloc(kernal_size * sizeof(int));
+    if (window == NULL)
+    {
+        return;
+    }
+
+    if (Height < Kernel || Width < Kernel)
+    {
+        return;
+    }
+
+    for (int i = 0; i < out_H; i++)
+    {
+        for (int r = 0; r < out_W; r++)
+        {
+
+            for (int di = 0; di < Kernel; di++)
+            {
+                for (int dr = 0; dr < Kernel; dr++)
+                {
+                    window[di * Kernel + dr] = img[(di + i) * Width + (dr + r)];
+                }
+            }
+
+            out[i * out_W + r] = (binary_dot(b1, window, kernal_size) + binary_dot(b2, window, kernal_size)) >> 1;
+        }
+    }
+
+    free(window);
+}
+
+void testing_convnxn()
+{
+
+    int example_img[25] = {1, 2, 0, 1, 3, 0, 1, 2, 1, 0, 2, 0, 1, 3, 1, 1, 1, 0, 2, 2, 0, 3, 1, 0, 1};
+    int8_t b1[9] = {1, 1, -1, 1, 1, -1, 1, 1, -1};
+    int8_t b2[9] = {1, -1, -1, 1, -1, -1, 1, -1, -1};
+    int out[9];
+    conv2d(example_img, b1, b2, out, 5, 5, 3);
+
+    int expected[9] = { 0, -2, -1, 0, -4,  0, 1, -1, -2 };
+
+    int wrong = 0;
+
+    for(int i = 0; i <9; i++){
+        if(out[i] != expected[i]){
+            wrong++;
+        }
+    }
+
+    if(wrong == 0){
+        printf("Conv Works Successfully\n");
+    }
+    else {
+        printf("Issues over %d places\n", wrong);
+    }
+}
+
 void testing_dot()
 {
 
@@ -137,5 +204,6 @@ int main()
 {
     testing_dot();
     testing_encoding();
+    testing_convnxn();
     return 0;
 }
