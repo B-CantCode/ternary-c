@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-
 int ternary_dot_ref(const int8_t *w, const int *x, int n)
 {
 
@@ -88,13 +87,13 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
     int out_H = Height - Kernel + 1;
     int out_W = Width - Kernel + 1;
 
-    int *window = (int *)malloc(kernal_size * sizeof(int));
-    if (window == NULL)
+    if (Height < Kernel || Width < Kernel)
     {
         return;
     }
 
-    if (Height < Kernel || Width < Kernel)
+    int *window = (int *)malloc(kernal_size * sizeof(int));
+    if (window == NULL)
     {
         return;
     }
@@ -119,6 +118,122 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
     free(window);
 }
 
+void linear(const int8_t *b1, const int8_t *b2, const int *bias,
+            const int *x, int *scores, int in, int out)
+{
+
+    for (int i = 0; i < out; i++)
+    {
+
+        const int8_t *row_b1 = &b1[i * in];
+        const int8_t *row_b2 = &b2[i * in];
+
+        int acc = (binary_dot(row_b1, x, in) + binary_dot(row_b2, x, in)) >> 1;
+
+        if (bias != NULL)
+        {
+            acc += bias[i];
+        }
+
+        scores[i] = acc;
+    }
+}
+
+int argmax(const int *s, int n)
+{
+
+    int max = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        if (s[max] < s[i])
+            max = i;
+    }
+
+    return max;
+}
+
+void relu(int *x, int n)
+{
+
+    for (int i = 0; i < n; i++)
+    {
+        if (x[i] < 0)
+        {
+            x[i] = 0;
+        }
+    }
+}
+
+void testing_linear_argmax()
+{
+    int passed = 0;
+    int total = 8;
+
+    int8_t b1_c1[18] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1};
+    int8_t b2_c1[18] = {-1, -1, -1, -1, -1, -1, 1, -1, -1, 1, 1, 1, 1, 1, 1, -1, -1, -1};
+    int x_c1[9] = {0, 0, 0, 0, 0, 0, 1, 0, 0};
+    int scores1[2];
+
+    linear(b1_c1, b2_c1, NULL, x_c1, scores1, 9, 2);
+    if (scores1[0] == 1 && scores1[1] == -1 && argmax(scores1, 2) == 0)
+        passed++;
+    else
+        printf("Fail Case 1a: got {%d, %d}, argmax %d\n", scores1[0], scores1[1], argmax(scores1, 2));
+
+    int bias_c1[2] = {0, 3};
+    linear(b1_c1, b2_c1, bias_c1, x_c1, scores1, 9, 2);
+    if (scores1[0] == 1 && scores1[1] == 2 && argmax(scores1, 2) == 1)
+        passed++;
+    else
+        printf("Fail Case 1b: got {%d, %d}, argmax %d\n", scores1[0], scores1[1], argmax(scores1, 2));
+
+    int8_t b1_c2[6] = {1, 1, 1, -1, 1, 1};
+    int8_t b2_c2[6] = {1, -1, 1, -1, 1, -1};
+    int x_c2[3] = {2, -1, 4};
+    int scores2[2];
+
+    linear(b1_c2, b2_c2, NULL, x_c2, scores2, 3, 2);
+    if (scores2[0] == 6 && scores2[1] == -3 && argmax(scores2, 2) == 0)
+        passed++;
+    else
+        printf("Fail Case 2a: got {%d, %d}, argmax %d\n", scores2[0], scores2[1], argmax(scores2, 2));
+
+    int bias_c2a[2] = {0, 5};
+    linear(b1_c2, b2_c2, bias_c2a, x_c2, scores2, 3, 2);
+    if (scores2[0] == 6 && scores2[1] == 2 && argmax(scores2, 2) == 0)
+        passed++;
+    else
+        printf("Fail Case 2b: got {%d, %d}, argmax %d\n", scores2[0], scores2[1], argmax(scores2, 2));
+
+    int bias_c2b[2] = {0, 10};
+    linear(b1_c2, b2_c2, bias_c2b, x_c2, scores2, 3, 2);
+    if (scores2[0] == 6 && scores2[1] == 7 && argmax(scores2, 2) == 1)
+        passed++;
+    else
+        printf("Fail Case 2c: got {%d, %d}, argmax %d\n", scores2[0], scores2[1], argmax(scores2, 2));
+
+    int a1[4] = {1, -1, 7, 3};
+    if (argmax(a1, 4) == 2)
+        passed++;
+    else
+        printf("Fail argmax 1: got %d\n", argmax(a1, 4));
+
+    int a2[3] = {5, 5, 1};
+    if (argmax(a2, 3) == 0)
+        passed++;
+    else
+        printf("Fail argmax 2: got %d\n", argmax(a2, 3));
+
+    int a3[3] = {-4, -9, -2};
+    if (argmax(a3, 3) == 2)
+        passed++;
+    else
+        printf("Fail argmax 3: got %d\n", argmax(a3, 3));
+
+    printf("Handwritten Linear + Argmax tests: %d / %d passed\n", passed, total);
+}
+
 void testing_convnxn()
 {
 
@@ -128,20 +243,24 @@ void testing_convnxn()
     int out[9];
     conv2d(example_img, b1, b2, out, 5, 5, 3);
 
-    int expected[9] = { 0, -2, -1, 0, -4,  0, 1, -1, -2 };
+    int expected[9] = {0, -2, -1, 0, -4, 0, 1, -1, -2};
 
     int wrong = 0;
 
-    for(int i = 0; i <9; i++){
-        if(out[i] != expected[i]){
+    for (int i = 0; i < 9; i++)
+    {
+        if (out[i] != expected[i])
+        {
             wrong++;
         }
     }
 
-    if(wrong == 0){
+    if (wrong == 0)
+    {
         printf("Conv Works Successfully\n");
     }
-    else {
+    else
+    {
         printf("Issues over %d places\n", wrong);
     }
 }
@@ -196,14 +315,18 @@ void testing_encoding()
     }
     else
     {
-        printf("Encoding does not work %d is genrated vs %d\n", ans, truth);
+        printf("encoding does not work %d is genrated vs %d\n", ans, truth);
     }
 }
+
+
+void forward_pass()
 
 int main()
 {
     testing_dot();
     testing_encoding();
     testing_convnxn();
+    testing_linear_argmax();
     return 0;
 }
