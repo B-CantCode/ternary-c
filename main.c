@@ -421,6 +421,88 @@ void testing_conv2d_multi()
     }
 }
 
+void maxpool2d(const int *in, int *out, int C, int H, int W, int P)
+{
+    int out_H = H / P;
+    int out_W = W / P;
+    int in_map_size = H * W;
+    int out_map_size = out_H * out_W;
+
+    for (int ch = 0; ch < C; ch++)
+    {
+        const int *in_map = in + ch * in_map_size;
+        int *out_map = out + ch * out_map_size;
+
+        for (int r = 0; r < out_H; r++)
+        {
+            for (int c = 0; c < out_W; c++)
+            {
+                int origin_H = r * P;
+                int origin_W = c * P;
+
+                int max = in_map[origin_H * W + origin_W];
+
+                for (int dr = 0; dr < P; dr++)
+                {
+                    for (int dc = 0; dc < P; dc++)
+                    {
+                        int candidate = in_map[(origin_H + dr) * W + (origin_W + dc)];
+
+                        if (candidate > max)
+                        {
+                            max = candidate;
+                        }
+                    }
+                }
+                out_map[r * out_W + c] = max;
+            }
+        }
+    }
+}
+
+void testing_maxpool2d()
+{
+    int error = 0;
+
+    int in[32] = {
+
+        1, 3, 2, 0,
+        0, 4, 1, 5,
+        6, 2, 0, 8,
+        3, 1, 2, 7,
+
+        -5, -2, 9, 1,
+        -8, -4, 3, 4,
+        0, -1, -9, -3,
+        -2, -7, -6, -4};
+
+    int expected[8] = {
+        4, 5, 6, 8,
+        -2, 9, 0, -3};
+
+    int out[8];
+    maxpool2d(in,out,2,4,4,2);
+
+    for (int i = 0; i < 8; i++)
+    {
+        if (out[i] != expected[i])
+        {
+            error = 1;
+        }
+    }
+
+    if (error == 1)
+    {
+        printf("There is an error over the MaxPool2D\n");
+    }
+    else
+    {
+        printf("Filter MaxPooling2D passed\n");
+    }
+}
+
+
+
 int main()
 {
     testing_dot();
@@ -429,5 +511,6 @@ int main()
     testing_linear_argmax();
     testing_forward();
     testing_conv2d_multi();
+    testing_maxpool2d();
     return 0;
 }
