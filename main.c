@@ -376,6 +376,51 @@ void testing_forward()
     }
 }
 
+// Making the main workings function
+
+void conv2d_multi(const int *img, const int8_t *b1, const int8_t *b2,
+                  int *out, int H, int W, int K, int F)
+{
+
+    int size = K * K;
+    int out_H = H - K + 1;
+    int out_W = W - K + 1;
+    for (int f = 0; f < F; f++)
+    {
+
+        conv2d(img, b1 + f * size, b2 + f * size, out + f * (out_H * out_W), H, W, K);
+    }
+}
+
+void testing_conv2d_multi()
+{
+
+    int img[9] = {1, 3, 2, 0, 4, 1, 5, 2, 6};
+    int8_t b1[8] = {1, 1, 1, -1, 1, 1, -1, 1};
+    int8_t b2[8] = {1, -1, -1, -1, -1, 1, -1, -1};
+    int out[8];
+    int expected[8] = {-3, 2, -2, -2, 3, -2, -1, -1};
+    conv2d_multi(img, b1, b2, out, 3, 3, 2, 2);
+    int error = 0;
+
+    for (int i = 0; i < 8; i++)
+    {
+        if (out[i] != expected[i])
+        {
+            error = 1;
+        }
+    }
+
+    if (error == 1)
+    {
+        printf("There is an error over the convolution\n");
+    }
+    else
+    {
+        printf("Filter Convlolution passed\n");
+    }
+}
+
 int main()
 {
     testing_dot();
@@ -383,5 +428,6 @@ int main()
     testing_convnxn();
     testing_linear_argmax();
     testing_forward();
+    testing_conv2d_multi();
     return 0;
 }
