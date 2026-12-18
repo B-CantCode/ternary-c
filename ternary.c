@@ -383,9 +383,10 @@ int load_i8(const char *path, int8_t *buffer, size_t size_read)
     return 0;
 }
 
-int load_i32(const char *path, int32_t *buffer, size_t size_read){
+int load_i32(const char *path, int32_t *buffer, size_t size_read)
+{
 
-     if (path == NULL || buffer == NULL)
+    if (path == NULL || buffer == NULL)
     {
         return -1;
     }
@@ -405,4 +406,146 @@ int load_i32(const char *path, int32_t *buffer, size_t size_read){
     }
 
     return 0;
+}
+
+int conv2d_load(Conv2d *c, int Cin, int K, int F,
+                const char *b1_path, const char *b2_path,
+                const char *scale_path, const char *shift_path)
+{
+
+    if (!c || Cin <= 0 || K <= 0 || F <= 0)
+    {
+        return -1;
+    }
+
+    c->b1 = NULL;
+    c->b2 = NULL;
+    c->bn.scale = NULL;
+    c->bn.shift = NULL;
+    c->bn.C = F;
+    c->F = F;
+    c->Cin = Cin;
+    c->F = F;
+    c->K = K;
+
+    size_t n_w = (size_t)F * (size_t)Cin * (size_t)K * (size_t)K;
+    size_t n_f = (size_t)F;
+
+    int8_t *b1 = malloc(n_w * sizeof(int8_t));
+    int8_t *b2 = malloc(n_w * sizeof(int8_t));
+    int32_t *scale = malloc(n_f * sizeof(int32_t));
+    int32_t *shift = malloc(n_f * sizeof(int32_t));
+
+    /* Attach right away so conv2d_free(c) handles partial malloc failure too */
+    c->b1 = b1;
+    c->b2 = b2;
+    c->bn.scale = scale;
+    c->bn.shift = shift;
+
+    if (!b1 || !b2 || !scale || !shift)
+    {
+        conv2d_free(c);
+        return -1;
+    }
+
+    if (load_i8(b1_path, b1, n_w) != 0 ||
+        load_i8(b2_path, b2, n_w) != 0 ||
+        load_i32(scale_path, scale, n_f) != 0 ||
+        load_i32(shift_path, shift, n_f) != 0)
+    {
+        conv2d_free(c);
+        return -1;
+    }
+
+    return 0;
+}
+
+void conv2d_free(Conv2d *c)
+{
+    if (!c)
+    {
+        return;
+    }
+
+    free((void *)c->b1);
+    free((void *)c->b2);
+    free((void *)c->bn.scale);
+    free((void *)c->bn.shift);
+
+    c->b1 = NULL;
+    c->b2 = NULL;
+    c->bn.scale = NULL;
+    c->bn.shift = NULL;
+    c->Cin = 0;
+    c->K = 0;
+    c->F = 0;
+    c->bn.C = 0;
+}
+
+
+
+int linear_load(Linear *l, int in, int out,
+                const char *b1_path, const char *b2_path,
+                const char *bias_path)
+{
+    if (!l || in <= 0 || out <= 0)
+    {
+        return -1;
+    }
+
+    l->b1 = NULL;
+    l->b2 = NULL;
+    l->bias = NULL;
+    l->in = in;
+    l->out = out;
+
+    size_t n_w = (size_t)out * (size_t)in;
+    size_t n_b = (size_t)out;
+
+    int8_t *b1 = malloc(n_w * sizeof(int8_t));
+    int8_t *b2 = malloc(n_w * sizeof(int8_t));
+    int32_t *bias = NULL;
+    if (bias_path != NULL)
+    {
+        bias = malloc(n_b * sizeof(int32_t));
+    }
+
+    /* Attach right away so linear_free(l) handles partial malloc failure too */
+    l->b1 = b1;
+    l->b2 = b2;
+    l->bias = bias;
+
+    if (!b1 || !b2 || (bias_path != NULL && !bias))
+    {
+        linear_free(l);
+        return -1;
+    }
+
+    if (load_i8(b1_path, b1, n_w) != 0 ||
+        load_i8(b2_path, b2, n_w) != 0 ||
+        (bias_path != NULL && load_i32(bias_path, bias, n_b) != 0))
+    {
+        linear_free(l);
+        return -1;
+    }
+
+    return 0;
+}
+
+void linear_free(Linear *l)
+{
+    if (!l)
+    {
+        return;
+    }
+
+    free((void *)l->b1);
+    free((void *)l->b2);
+    free((void *)l->bias);
+
+    l->b1 = NULL;
+    l->b2 = NULL;
+    l->bias = NULL;
+    l->in = 0;
+    l->out = 0;
 }

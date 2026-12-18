@@ -236,7 +236,7 @@ void testing_channel_affine()
 
     for (int i = 0; i < 8; i++)
     {
-        CHECK(x[i] == expected[i], "Affine Shifting checking\n");
+        CHECK(x[i] == expected[i], "Affine Shifting checking");
     }
     printf("Affine Checking Done\n");
 }
@@ -406,6 +406,152 @@ static void testing_load_i32(void)
     printf("load_i32 test done\n");
 }
 
+static int write_tmp(const char *path, const void *data, size_t elem_size, size_t n)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f)
+    {
+        return -1;
+    }
+    size_t written = fwrite(data, elem_size, n, f);
+    fclose(f);
+    return written == n ? 0 : -1;
+}
+
+static void testing_conv2d_load(void)
+{
+    int in[18] = {
+        1, 3, 2,
+        0, 4, 1,
+        5, 2, 6,
+
+        2, 1, 0,
+        3, 1, 4,
+        0, 2, 5};
+
+    int8_t b1[8] = {1, 1, 1, -1, 1, 1, -1, 1};
+    int8_t b2[8] = {1, -1, -1, -1, -1, 1, -1, -1};
+    int32_t scale[1] = {2};
+    int32_t shift[1] = {3};
+    int expected[4] = {-7, 5, 1, 3};
+
+    /* 1. Write the 4 tiny binary files */
+    CHECK(write_tmp("tmp_b1.bin", b1, sizeof(int8_t), 8) == 0, "write tmp_b1");
+    CHECK(write_tmp("tmp_b2.bin", b2, sizeof(int8_t), 8) == 0, "write tmp_b2");
+    CHECK(write_tmp("tmp_scale.bin", scale, sizeof(int32_t), 1) == 0, "write tmp_scale");
+    CHECK(write_tmp("tmp_shift.bin", shift, sizeof(int32_t), 1) == 0, "write tmp_shift");
+
+    /* 2. Load -> run conv2d_apply -> check {-7, 5, 1, 3} */
+    Conv2d layer;
+    CHECK(conv2d_load(&layer, 2, 2, 1,
+                      "tmp_b1.bin", "tmp_b2.bin",
+                      "tmp_scale.bin", "tmp_shift.bin") == 0,
+          "conv2d_load ok");
+
+    int out[4] = {0};
+    conv2d_apply(&layer, in, out, 3, 3);
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(out[i] == expected[i], "conv2d_load + apply output");
+    }
+
+    conv2d_free(&layer);
+
+    /* 3. Failure test: first 3 files exist, 4th is wrong -> must return -1 and clean up */
+    CHECK(conv2d_load(&layer, 2, 2, 1,
+                      "tmp_b1.bin", "tmp_b2.bin",
+                      "tmp_scale.bin", "no_such_shift.bin") == -1,
+          "conv2d_load bad shift returns -1");
+    CHECK(layer.b1 == NULL, "conv2d_load cleanup nulled b1");
+
+    /* 4. Remove the 4 temp files */
+    remove("tmp_b1.bin");
+    remove("tmp_b2.bin");
+    remove("tmp_scale.bin");
+    remove("tmp_shift.bin");
+
+    printf("conv2d_load test done\n");
+}
+
+static void testing_linear_load(void)
+{
+    const char *p_b1 = "tmp_l_b1.bin";
+    const char *p_b2 = "tmp_l_b2.bin";
+    const char *p_bias = "tmp_l_bias.bin";
+
+    /* same data as testing_linear_apply, so the answers are already known */
+    int8_t b1[6] = {1, 1, -1, 1, -1, 1};
+    int8_t b2[6] = {1, -1, -1, -1, -1, 1};
+    int32_t bias[2] = {5, -2};
+    int x[3] = {2, -1, 3};
+
+    FILE *f = fopen(p_b1, "wb");
+    CHECK(f != NULL, "fopen linear b1 for write");
+    if (!f)
+    {
+        return;
+    }
+    fwrite(b1, 1, 6, f);
+    fclose(f);
+
+    f = fopen(p_b2, "wb");
+    CHECK(f != NULL, "fopen linear b2 for write");
+    if (!f)
+    {
+        remove(p_b1);
+        return;
+    }
+    fwrite(b2, 1, 6, f);
+    fclose(f);
+
+    f = fopen(p_bias, "wb");
+    CHECK(f != NULL, "fopen linear bias for write");
+    if (!f)
+    {
+        remove(p_b1);
+        remove(p_b2);
+        return;
+    }
+    fwrite(bias, sizeof(int32_t), 2, f);
+    fclose(f);
+
+    /* 1. load with bias, run, expect {4, 2} */
+    Linear l;
+    CHECK(linear_load(&l, 3, 2, p_b1, p_b2, p_bias) == 0, "linear_load with bias returns 0");
+    int s[2] = {0, 0};
+    linear_apply(&l, x, s);
+    CHECK(s[0] == 4 && s[1] == 2, "linear_load + linear_apply with bias");
+    linear_free(&l);
+    CHECK(l.b1 == NULL && l.b2 == NULL && l.bias == NULL, "linear_free clears pointers");
+
+    /* 2. bias_path NULL -> no bias, expect {-1, 4} */
+    CHECK(linear_load(&l, 3, 2, p_b1, p_b2, NULL) == 0, "linear_load without bias returns 0");
+    CHECK(l.bias == NULL, "no bias path leaves bias NULL");
+    int s2[2] = {0, 0};
+    linear_apply(&l, x, s2);
+    CHECK(s2[0] == -1 && s2[1] == 4, "linear_load + linear_apply no bias");
+    linear_free(&l);
+
+    /* 3. failure: bad bias path -> -1 and everything cleaned up */
+    CHECK(linear_load(&l, 3, 2, p_b1, p_b2, "no_such_bias.bin") == -1, "linear_load bad bias path returns -1");
+    CHECK(l.b1 == NULL && l.b2 == NULL && l.bias == NULL, "failed linear_load leaves nothing allocated");
+
+    /* 4. failure: file too short for the sizes asked (in=4 needs 8 bytes, file has 6) */
+    CHECK(linear_load(&l, 4, 2, p_b1, p_b2, p_bias) == -1, "linear_load short weight file returns -1");
+    CHECK(l.b1 == NULL, "short file cleans up");
+
+    /* 5. guards */
+    CHECK(linear_load(NULL, 3, 2, p_b1, p_b2, p_bias) == -1, "linear_load NULL struct");
+    CHECK(linear_load(&l, 0, 2, p_b1, p_b2, p_bias) == -1, "linear_load bad size");
+    linear_free(NULL); /* must not crash */
+
+    remove(p_b1);
+    remove(p_b2);
+    remove(p_bias);
+
+    printf("linear_load test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -422,6 +568,8 @@ int main(void)
     testing_linear_apply();
     testing_load_i8();
     testing_load_i32();
+    testing_conv2d_load();
+    testing_linear_load();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

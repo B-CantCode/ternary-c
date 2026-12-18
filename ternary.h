@@ -66,4 +66,14 @@ void linear_apply(const Linear *l, const int *x, int *scores);
 /* below are used for reading and loading the data*/
 int load_i8(const char *path, int8_t *buffer, size_t size_read);
 int load_i32(const char *path, int32_t *buffer, size_t n);
+int conv2d_load(Conv2d *c, int Cin, int K, int F,
+                const char *b1_path, const char *b2_path,
+                const char *scale_path, const char *shift_path);
+void conv2d_free(Conv2d *c);
+
+/* bias_path may be NULL: the layer then has no bias (l->bias == NULL) */
+int linear_load(Linear *l, int in, int out,
+                const char *b1_path, const char *b2_path,
+                const char *bias_path);
+void linear_free(Linear *l);
 #endif
