@@ -203,6 +203,43 @@ void testing_gap_sum()
     printf("Global_Sum testing done \n");
 }
 
+void testing_channel_affine()
+{
+    // C = 2, H = 2, W = 2 (map_size = 4, total = 8)
+    int x[8] = {
+        // Channel 0
+         1,  2,
+         3,  4,
+
+        // Channel 1
+        -1,  0,
+         5,  2
+    };
+
+    // Channel 0: x * 2 + 1
+    // Channel 1: x * (-3) + 5
+    int scale[2] = { 2, -3 };
+    int shift[2] = { 1,  5 };
+
+    int expected[8] = {
+        // Channel 0: (1*2+1)=3, (2*2+1)=5, (3*2+1)=7, (4*2+1)=9
+         3,  5,
+         7,  9,
+
+        // Channel 1: (-1*-3+5)=8, (0*-3+5)=5, (5*-3+5)=-10, (2*-3+5)=-1
+         8,  5,
+       -10, -1
+    };
+
+    channel_affine(x, scale, shift, 2, 2, 2);
+
+    for (int i = 0; i < 8; i++)
+    {
+        CHECK(x[i] == expected[i],"Affine Shifting checking\n");
+    }
+    printf("Affine Checking Done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -214,6 +251,7 @@ int main(void)
     testing_forward();
     testing_conv2d_layer();
     testing_gap_sum();
+    testing_channel_affine();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

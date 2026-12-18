@@ -33,5 +33,6 @@ void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
                   int *out, int Cin, int H, int W, int K, int F);
 
 void gap_sum(const int *in, int *out, int C, int H, int W);
+void channel_affine(int *x, const int *scale, const int *shift, int C, int H, int W);
 
 #endif

@@ -284,18 +284,37 @@ void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
     free(temp);
 }
 
-void gap_sum(const int *in, int *out, int C, int H, int W){
+void gap_sum(const int *in, int *out, int C, int H, int W)
+{
 
-    int in_map_size = H*W;
-    for(int ch = 0; ch < C; ch++){
+    int in_map_size = H * W;
+    for (int ch = 0; ch < C; ch++)
+    {
         const int *in_map = in + ch * in_map_size;
         int sum = 0;
 
-        for (int i = 0; i < in_map_size; i++){
+        for (int i = 0; i < in_map_size; i++)
+        {
             sum += in_map[i];
         }
 
         out[ch] = sum;
     }
+}
 
+void channel_affine(int *x, const int *scale, const int *shift, int C, int H, int W)
+{
+
+    int map_size = H * W;
+    for (int in_ch = 0; in_ch < C; in_ch++)
+    {
+        int *x_map = x + in_ch * map_size;
+        int s = scale[in_ch];
+        int b = shift[in_ch];
+
+        for (int i = 0; i < map_size; i++)
+        {
+            x_map[i] = x_map[i] * s + b;
+        }
+    }
 }
