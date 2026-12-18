@@ -176,7 +176,31 @@ static void testing_conv2d_layer(void)
     {
         CHECK(out[i] == expected[i], "conv2d_layer output");
     }
-    printf("conv2d_layer test done\n");;
+    printf("conv2d_layer test done\n");
+}
+
+void testing_gap_sum()
+{
+    int in[8] = {
+        // Channel 0 (2x2)
+         1,  2,
+         3,  4,
+
+        // Channel 1 (2x2)
+        -1,  0,
+         5,  2
+    };
+
+    int out[2];
+    int expected[2] = { 10, 6 };
+
+    gap_sum(in, out, 2, 2, 2);
+
+    for (int i = 0; i < 2; i++)
+    {
+        CHECK(out[i] == expected[i], "Global Sum testing");
+    }
+    printf("Global_Sum testing done \n");
 }
 
 int main(void)
@@ -189,6 +213,7 @@ int main(void)
     testing_linear_argmax();
     testing_forward();
     testing_conv2d_layer();
+    testing_gap_sum();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

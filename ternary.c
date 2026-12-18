@@ -283,3 +283,19 @@ void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
 
     free(temp);
 }
+
+void gap_sum(const int *in, int *out, int C, int H, int W){
+
+    int in_map_size = H*W;
+    for(int ch = 0; ch < C; ch++){
+        const int *in_map = in + ch * in_map_size;
+        int sum = 0;
+
+        for (int i = 0; i < in_map_size; i++){
+            sum += in_map[i];
+        }
+
+        out[ch] = sum;
+    }
+
+}
