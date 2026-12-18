@@ -382,3 +382,27 @@ int load_i8(const char *path, int8_t *buffer, size_t size_read)
 
     return 0;
 }
+
+int load_i32(const char *path, int32_t *buffer, size_t size_read){
+
+     if (path == NULL || buffer == NULL)
+    {
+        return -1;
+    }
+
+    FILE *f = fopen(path, "rb");
+    if (!f)
+    {
+        return -1;
+    }
+
+    size_t payload = fread(buffer, sizeof(int32_t), size_read, f);
+    fclose(f);
+
+    if (payload != size_read)
+    {
+        return -1;
+    }
+
+    return 0;
+}

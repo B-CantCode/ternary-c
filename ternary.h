@@ -65,4 +65,5 @@ void linear_apply(const Linear *l, const int *x, int *scores);
 
 /* below are used for reading and loading the data*/
 int load_i8(const char *path, int8_t *buffer, size_t size_read);
+int load_i32(const char *path, int32_t *buffer, size_t n);
 #endif

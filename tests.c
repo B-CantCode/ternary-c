@@ -371,6 +371,41 @@ static void testing_load_i8(void)
     printf("load_i8 test done\n");
 }
 
+static void testing_load_i32(void)
+{
+    const char *path = "tmp_w.bin";
+    int32_t src[5] = {10, -20, 300, -400, 70000};
+
+    /* 1. Write 5 int32_t values (20 bytes) in binary mode */
+    FILE *wf = fopen(path, "wb");
+    CHECK(wf != NULL, "fopen tmp_w.bin for write");
+    if (!wf)
+    {
+        return;
+    }
+    size_t written = fwrite(src, sizeof(int32_t), 5, wf);
+    fclose(wf);
+    CHECK(written == 5, "fwrite 5 int32_t values");
+
+    /* 2. Read them back and verify every value */
+    int32_t dst[5] = {0};
+    int rc = load_i32(path, dst, 5);
+    CHECK(rc == 0, "load_i32 exact read returns 0");
+    for (int i = 0; i < 5; i++)
+    {
+        CHECK(dst[i] == src[i], "load_i32 value matches");
+    }
+
+    /* 3. Short-read check: ask for 6 ints from a 5-int file */
+    int32_t big[6] = {0};
+    CHECK(load_i32(path, big, 6) == -1, "load_i32 short read returns -1");
+
+    /* 4. Clean up */
+    remove(path);
+
+    printf("load_i32 test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -386,6 +421,7 @@ int main(void)
     testing_conv2d_apply();
     testing_linear_apply();
     testing_load_i8();
+    testing_load_i32();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else
