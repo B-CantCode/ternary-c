@@ -482,8 +482,6 @@ void conv2d_free(Conv2d *c)
     c->bn.C = 0;
 }
 
-
-
 int linear_load(Linear *l, int in, int out,
                 const char *b1_path, const char *b2_path,
                 const char *bias_path)
@@ -548,4 +546,22 @@ void linear_free(Linear *l)
     l->bias = NULL;
     l->in = 0;
     l->out = 0;
+}
+
+int read_be32(FILE *f, uint32_t *out)
+{
+
+    if (!f || !out)
+    {
+        return -1;
+    }
+
+    uint8_t buffer[4];
+    if (fread(buffer, 1, 4, f) != 4)
+    {
+        return -1;
+    }
+    fread(buffer, 1, 4, f);
+    *out = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) | ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
+    return 0;
 }

@@ -76,4 +76,5 @@ int linear_load(Linear *l, int in, int out,
                 const char *b1_path, const char *b2_path,
                 const char *bias_path);
 void linear_free(Linear *l);
+int read_be32(FILE *f, uint32_t *out);
 #endif

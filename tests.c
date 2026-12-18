@@ -552,6 +552,75 @@ static void testing_linear_load(void)
     printf("linear_load test done\n");
 }
 
+static void testing_read_be32(void)
+{
+    const char *path = "tmp_be.bin";
+    uint32_t val = 0;
+    FILE *f = NULL;
+
+    /* 1. {0x00, 0x00, 0x08, 0x03} -> 2051 (MNIST images magic number) */
+    uint8_t case1[4] = {0x00, 0x00, 0x08, 0x03};
+    f = fopen(path, "wb");
+    CHECK(f != NULL, "fopen tmp_be.bin write case1");
+    if (f)
+    {
+        CHECK(fwrite(case1, 1, 4, f) == 4, "fwrite case1");
+        fclose(f);
+    }
+
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "fopen tmp_be.bin read case1");
+    if (f)
+    {
+        CHECK(read_be32(f, &val) == 0, "read_be32 case1 rc");
+        CHECK(val == 2051u, "read_be32 case1 == 2051");
+        fclose(f);
+    }
+
+    /* 2. {0x00, 0x00, 0x01, 0x00} -> 256 */
+    uint8_t case2[4] = {0x00, 0x00, 0x01, 0x00};
+    f = fopen(path, "wb");
+    CHECK(f != NULL, "fopen tmp_be.bin write case2");
+    if (f)
+    {
+        CHECK(fwrite(case2, 1, 4, f) == 4, "fwrite case2");
+        fclose(f);
+    }
+
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "fopen tmp_be.bin read case2");
+    if (f)
+    {
+        val = 0;
+        CHECK(read_be32(f, &val) == 0, "read_be32 case2 rc");
+        CHECK(val == 256u, "read_be32 case2 == 256");
+        fclose(f);
+    }
+
+    /* 3. 3-byte file -> short read, returns -1 and leaves val untouched */
+    uint8_t case3[3] = {0x00, 0x00, 0x01};
+    f = fopen(path, "wb");
+    CHECK(f != NULL, "fopen tmp_be.bin write case3");
+    if (f)
+    {
+        CHECK(fwrite(case3, 1, 3, f) == 3, "fwrite case3");
+        fclose(f);
+    }
+
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "fopen tmp_be.bin read case3");
+    if (f)
+    {
+        val = 99u;
+        CHECK(read_be32(f, &val) == -1, "read_be32 short file returns -1");
+        CHECK(val == 99u, "read_be32 short file leaves out untouched");
+        fclose(f);
+    }
+
+    remove(path);
+    printf("read_be32 test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -570,6 +639,7 @@ int main(void)
     testing_load_i32();
     testing_conv2d_load();
     testing_linear_load();
+    testing_read_be32();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else
