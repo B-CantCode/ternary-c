@@ -1,0 +1,35 @@
+#ifndef TERNARY_H
+#define TERNARY_H
+
+#include <stdint.h>
+
+/* dot products */
+int ternary_dot_ref(const int8_t *w, const int *x, int n);
+int ternary_dot(const int8_t *w, const int *x, int n);
+int binary_dot(const int8_t *b, const int *x, int n);
+
+/* bit packing: +1 -> 1, -1 -> 0, first element in the top bit */
+uint8_t pack8(const int8_t *b);
+
+/* layers */
+void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int Height, int Width, int Kernel);
+void conv2d_multi(const int *img, const int8_t *b1, const int8_t *b2,
+                  int *out, int H, int W, int K, int F);
+void maxpool2d(const int *in, int *out, int C, int H, int W, int P);
+void linear(const int8_t *b1, const int8_t *b2, const int *bias,
+            const int *x, int *scores, int in, int out);
+void relu(int *x, int n);
+
+/* ties go to the lowest index */
+int argmax(const int *s, int n);
+
+/* conv2d -> relu -> linear -> argmax; returns -1 on allocation failure */
+int forward(const int *img, int H, int W,
+            const int8_t *cb1, const int8_t *cb2, int K,
+            const int8_t *lb1, const int8_t *lb2, const int *bias, int classes,
+            int *scores);
+
+void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
+                  int *out, int Cin, int H, int W, int K, int F);
+
+#endif

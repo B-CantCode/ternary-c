@@ -1,0 +1,197 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include "ternary.h"
+
+/* tiny helper: count failures instead of crashing on the first one */
+static int failures = 0;
+#define CHECK(cond, msg)                                   \
+    do                                                     \
+    {                                                      \
+        if (!(cond))                                       \
+        {                                                  \
+            printf("FAIL: %s (line %d)\n", msg, __LINE__); \
+            failures++;                                    \
+        }                                                  \
+    } while (0)
+
+static int8_t rand_sign(void) { return (rand() & 1) ? 1 : -1; }
+
+/* slow, obviously-correct conv used as "truth" for the random test */
+static void conv_ref(const int *img, const int8_t *w, int *out, int H, int W, int K)
+{
+    int oh = H - K + 1, ow = W - K + 1;
+    for (int i = 0; i < oh; i++)
+        for (int j = 0; j < ow; j++)
+        {
+            int acc = 0;
+            for (int di = 0; di < K; di++)
+                for (int dj = 0; dj < K; dj++)
+                    acc += w[di * K + dj] * img[(i + di) * W + (j + dj)];
+            out[i * ow + j] = acc;
+        }
+}
+
+static void testing_dot(void)
+{
+    srand(67);
+    enum
+    {
+        N = 16
+    };
+    for (int t = 0; t < 1000; t++)
+    {
+        int8_t b1[N], b2[N], w[N];
+        int x[N];
+        for (int i = 0; i < N; i++)
+        {
+            b1[i] = rand_sign();
+            b2[i] = rand_sign();
+            w[i] = (b1[i] + b2[i]) / 2; /* planes -> ternary */
+            x[i] = rand() % 21 - 10;
+        }
+        int ref = ternary_dot_ref(w, x, N);
+        CHECK(ternary_dot(w, x, N) == ref, "ternary_dot vs ref");
+        CHECK(((binary_dot(b1, x, N) + binary_dot(b2, x, N)) >> 1) == ref, "two planes vs ref");
+    }
+    printf("dot test done\n");
+}
+
+static void testing_encoding(void)
+{
+    int8_t b[8] = {1, -1, 1, 1, -1, -1, 1, -1};
+    CHECK(pack8(b) == 178, "pack8 should give 178");
+    printf("encoding test done\n");
+}
+
+static void testing_conv_random(void)
+{
+    /* the "random conv vs conv_ref" test that was parked */
+    srand(67);
+    for (int t = 0; t < 200; t++)
+    {
+        int K = 2 + rand() % 3, H = K + rand() % 6, W = K + rand() % 6;
+        int oh = H - K + 1, ow = W - K + 1;
+        int img[10 * 10], out[10 * 10], want[10 * 10];
+        int8_t b1[16], b2[16], w[16];
+        for (int i = 0; i < H * W; i++)
+            img[i] = rand() % 21 - 10;
+        for (int i = 0; i < K * K; i++)
+        {
+            b1[i] = rand_sign();
+            b2[i] = rand_sign();
+            w[i] = (b1[i] + b2[i]) / 2;
+        }
+        conv2d(img, b1, b2, out, H, W, K);
+        conv_ref(img, w, want, H, W, K);
+        for (int i = 0; i < oh * ow; i++)
+            CHECK(out[i] == want[i], "conv2d vs conv_ref");
+    }
+    printf("random conv test done\n");
+}
+
+static void testing_conv_multi(void)
+{
+    /* 2 filters on a 3x3 image, 2x2 kernels: must equal two separate conv2d calls */
+    int img[9] = {1, 3, 2, 0, 4, 1, 5, 2, 6};
+    int8_t b1[8] = {1, 1, 1, -1, 1, -1, -1, 1};
+    int8_t b2[8] = {1, -1, -1, -1, -1, -1, 1, 1};
+    int out[8], a[4], b[4];
+    conv2d_multi(img, b1, b2, out, 3, 3, 2, 2);
+    conv2d(img, b1, b2, a, 3, 3, 2);
+    conv2d(img, b1 + 4, b2 + 4, b, 3, 3, 2);
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(out[i] == a[i], "filter 0");
+        CHECK(out[4 + i] == b[i], "filter 1");
+    }
+    printf("conv multi test done\n");
+}
+
+static void testing_maxpool(void)
+{
+    int in[16] = {1, 4, 2, 0,
+                  3, 2, 5, 1,
+                  -1, 0, 7, 2,
+                  2, -3, 1, 6};
+    int out[4];
+    maxpool2d(in, out, 1, 4, 4, 2);
+    CHECK(out[0] == 4 && out[1] == 5 && out[2] == 2 && out[3] == 7, "maxpool 2x2");
+    printf("maxpool test done\n");
+}
+
+static void testing_linear_argmax(void)
+{
+    int x[3] = {2, -1, 3};
+    int8_t b1[6] = {1, 1, 1, -1, -1, -1};
+    int8_t b2[6] = {1, 1, 1, -1, -1, -1};
+    int bias[2] = {0, 1};
+    int s[2];
+    linear(b1, b2, bias, x, s, 3, 2); /* w = +1,+1,+1 and -1,-1,-1 */
+    CHECK(s[0] == 4 && s[1] == -3, "linear scores");
+    CHECK(argmax(s, 2) == 0, "argmax");
+    int tie[3] = {5, 5, 1};
+    CHECK(argmax(tie, 3) == 0, "argmax tie goes to lowest index");
+    int r[4] = {-2, 0, 3, -1};
+    relu(r, 4);
+    CHECK(r[0] == 0 && r[2] == 3 && r[3] == 0, "relu");
+    printf("linear/argmax/relu test done\n");
+}
+
+static void testing_forward(void)
+{
+    int img[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    int8_t cb[4] = {1, 1, 1, 1}; /* both planes +1 -> w = +1: sums each 2x2 window */
+    int8_t lb1[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+    int8_t lb2[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+    int scores[2];
+    int c = forward(img, 3, 3, cb, cb, 2, lb1, lb2, NULL, 2, scores);
+    /* conv: 12,16,24,28 -> relu same -> class0 = 80, class1 = -80 */
+    CHECK(scores[0] == 80 && scores[1] == -80 && c == 0, "forward pass");
+    printf("forward test done\n");
+}
+
+static void testing_conv2d_layer(void)
+{
+    int in[18] = {
+        // Channel 0 (3x3)
+        1, 3, 2,
+        0, 4, 1,
+        5, 2, 6,
+
+        // Channel 1 (3x3)
+        2, 1, 0,
+        3, 1, 4,
+        0, 2, 5};
+
+    int8_t b1[8] = {1, 1, 1, -1, 1, 1, -1, 1};
+    int8_t b2[8] = {1, -1, -1, -1, -1, 1, -1, -1};
+
+    int out[4];
+    int expected[4] = {-5, 1, -1, 0};
+
+    conv2d_layer(in, b1, b2, out, 2, 3, 3, 2, 1);
+
+    
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(out[i] == expected[i], "conv2d_layer output");
+    }
+    printf("conv2d_layer test done\n");;
+}
+
+int main(void)
+{
+    testing_dot();
+    testing_encoding();
+    testing_conv_random();
+    testing_conv_multi();
+    testing_maxpool();
+    testing_linear_argmax();
+    testing_forward();
+    testing_conv2d_layer();
+    if (failures == 0)
+        printf("ALL TESTS PASSED\n");
+    else
+        printf("%d FAILURES\n", failures);
+    return failures != 0;
+}
