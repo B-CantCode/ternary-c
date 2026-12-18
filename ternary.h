@@ -3,6 +3,21 @@
 
 #include <stdint.h>
 
+typedef struct
+{
+    int C;
+    const int *scale;
+    const int *shift;
+} Affine;
+
+typedef struct
+{
+    int Cin, K, F;
+    const int8_t *b1;
+    const int8_t *b2;
+    Affine bn;
+} Conv2d;
+
 /* dot products */
 int ternary_dot_ref(const int8_t *w, const int *x, int n);
 int ternary_dot(const int8_t *w, const int *x, int n);
@@ -35,4 +50,6 @@ void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
 void gap_sum(const int *in, int *out, int C, int H, int W);
 void channel_affine(int *x, const int *scale, const int *shift, int C, int H, int W);
 
+void affine_apply(const Affine *a, int *x, int H, int W);
+void conv2d_apply(const Conv2d *c, const int *in, int *out, int H, int W);
 #endif

@@ -318,3 +318,33 @@ void channel_affine(int *x, const int *scale, const int *shift, int C, int H, in
         }
     }
 }
+
+void affine_apply(const Affine *a, int *x, int H, int W)
+{
+    if (!a || !x)
+    {
+        return;
+    }
+
+    channel_affine(x, a->scale, a->shift, a->C, H, W);
+}
+
+void conv2d_apply(const Conv2d *c, const int *in, int *out, int H, int W)
+{
+
+    if (!c || !in || !out)
+    {
+        return;
+    }
+    if (H < c->K || W < c->K)
+    {
+        return;
+    }
+    if (c->bn.C != c->F)
+        return;
+    int out_H = H - c->K + 1;
+    int out_W = W - c->K + 1;
+
+    conv2d_layer(in, c->b1, c->b2, out, c->Cin, H, W, c->K, c->F);
+    affine_apply(&c->bn, out, out_H, out_W);
+}

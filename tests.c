@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "ternary.h"
 
+
 /* tiny helper: count failures instead of crashing on the first one */
 static int failures = 0;
 #define CHECK(cond, msg)                                   \
@@ -221,6 +222,12 @@ void testing_channel_affine()
     int scale[2] = { 2, -3 };
     int shift[2] = { 1,  5 };
 
+    Affine a = {
+        .C = 2,
+        .scale = scale,
+        .shift = shift
+    };
+
     int expected[8] = {
         // Channel 0: (1*2+1)=3, (2*2+1)=5, (3*2+1)=7, (4*2+1)=9
          3,  5,
@@ -231,13 +238,60 @@ void testing_channel_affine()
        -10, -1
     };
 
-    channel_affine(x, scale, shift, 2, 2, 2);
+    affine_apply(&a, x, 2, 2);
 
     for (int i = 0; i < 8; i++)
     {
         CHECK(x[i] == expected[i],"Affine Shifting checking\n");
     }
     printf("Affine Checking Done\n");
+}
+
+static void testing_conv2d_apply(void)
+{
+    int in[18] = {
+        // Channel 0 (3x3)
+        1, 3, 2,
+        0, 4, 1,
+        5, 2, 6,
+
+        // Channel 1 (3x3)
+        2, 1, 0,
+        3, 1, 4,
+        0, 2, 5
+    };
+
+    int8_t b1[8] = {1, 1, 1, -1, 1, 1, -1, 1};
+    int8_t b2[8] = {1, -1, -1, -1, -1, 1, -1, -1};
+
+    // Affine: x * 2 + 3 on the single output channel (F = 1)
+    int scale[1] = {2};
+    int shift[1] = {3};
+
+    Conv2d layer = {
+        .Cin = 2,
+        .K = 2,
+        .F = 1,
+        .b1 = b1,
+        .b2 = b2,
+        .bn = {
+            .C = 1,
+            .scale = scale,
+            .shift = shift
+        }
+    };
+
+    int out[4];
+    // conv2d_layer gave {-5, 1, -1, 0}; applying x * 2 + 3 gives {-7, 5, 1, 3}
+    int expected[4] = {-7, 5, 1, 3};
+
+    conv2d_apply(&layer, in, out, 3, 3);
+
+    for (int i = 0; i < 4; i++)
+    {
+        CHECK(out[i] == expected[i], "conv2d_apply output");
+    }
+    printf("conv2d_apply test done\n");
 }
 
 int main(void)
@@ -252,6 +306,7 @@ int main(void)
     testing_conv2d_layer();
     testing_gap_sum();
     testing_channel_affine();
+    testing_conv2d_apply();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else
