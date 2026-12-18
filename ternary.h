@@ -77,4 +77,5 @@ int linear_load(Linear *l, int in, int out,
                 const char *bias_path);
 void linear_free(Linear *l);
 int read_be32(FILE *f, uint32_t *out);
+int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *cols);
 #endif

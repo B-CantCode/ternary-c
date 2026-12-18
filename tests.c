@@ -621,6 +621,119 @@ static void testing_read_be32(void)
     printf("read_be32 test done\n");
 }
 
+static int write_hdr(const char *path, const uint8_t *buf, size_t n)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f)
+    {
+        return -1;
+    }
+    size_t written = fwrite(buf, 1, n, f);
+    fclose(f);
+    return written == n ? 0 : -1;
+}
+
+static void testing_mnist_read_image_header(void)
+{
+    const char *path = "tmp_idx.bin";
+    uint32_t count = 0, rows = 0, cols = 0;
+    FILE *f = NULL;
+
+    /* 1. Valid header: magic=2051, count=10000 (0x2710), rows=28 (0x1C), cols=28 */
+    uint8_t valid[16] = {
+        0x00, 0x00, 0x08, 0x03,
+        0x00, 0x00, 0x27, 0x10,
+        0x00, 0x00, 0x00, 0x1C,
+        0x00, 0x00, 0x00, 0x1C
+    };
+    CHECK(write_hdr(path, valid, sizeof(valid)) == 0, "write valid header");
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "open valid header");
+    if (f)
+    {
+        CHECK(mnist_read_image_header(f, &count, &rows, &cols) == 0, "valid header rc");
+        CHECK(count == 10000u && rows == 28u && cols == 28u, "valid header fields");
+        fclose(f);
+    }
+
+    /* 2. Bad magic: 2049 (labels magic) passed to image header reader */
+    uint8_t bad_magic[16] = {
+        0x00, 0x00, 0x08, 0x01,
+        0x00, 0x00, 0x27, 0x10,
+        0x00, 0x00, 0x00, 0x1C,
+        0x00, 0x00, 0x00, 0x1C
+    };
+    CHECK(write_hdr(path, bad_magic, sizeof(bad_magic)) == 0, "write bad_magic header");
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "open bad_magic header");
+    if (f)
+    {
+        count = 99u; rows = 88u; cols = 77u;
+        CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "bad magic returns -1");
+        CHECK(count == 99u && rows == 88u && cols == 77u, "bad magic leaves outs untouched");
+        fclose(f);
+    }
+
+    /* 3a. Zero rows */
+    uint8_t zero_rows[16] = {
+        0x00, 0x00, 0x08, 0x03,
+        0x00, 0x00, 0x27, 0x10,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x1C
+    };
+    CHECK(write_hdr(path, zero_rows, sizeof(zero_rows)) == 0, "write zero_rows header");
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "open zero_rows header");
+    if (f)
+    {
+        count = 99u; rows = 88u; cols = 77u;
+        CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "zero rows returns -1");
+        CHECK(count == 99u && rows == 88u && cols == 77u, "zero rows leaves outs untouched");
+        fclose(f);
+    }
+
+    /* 3b. Zero cols */
+    uint8_t zero_cols[16] = {
+        0x00, 0x00, 0x08, 0x03,
+        0x00, 0x00, 0x27, 0x10,
+        0x00, 0x00, 0x00, 0x1C,
+        0x00, 0x00, 0x00, 0x00
+    };
+    CHECK(write_hdr(path, zero_cols, sizeof(zero_cols)) == 0, "write zero_cols header");
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "open zero_cols header");
+    if (f)
+    {
+        count = 99u; rows = 88u; cols = 77u;
+        CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "zero cols returns -1");
+        CHECK(count == 99u && rows == 88u && cols == 77u, "zero cols leaves outs untouched");
+        fclose(f);
+    }
+
+    /* 4. Short header: 12 bytes (missing cols) */
+    uint8_t short_hdr[12] = {
+        0x00, 0x00, 0x08, 0x03,
+        0x00, 0x00, 0x27, 0x10,
+        0x00, 0x00, 0x00, 0x1C
+    };
+    CHECK(write_hdr(path, short_hdr, sizeof(short_hdr)) == 0, "write short header");
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "open short header");
+    if (f)
+    {
+        count = 99u; rows = 88u; cols = 77u;
+        CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "short header returns -1");
+        CHECK(count == 99u && rows == 88u && cols == 77u, "short header leaves outs untouched");
+        fclose(f);
+    }
+
+    /* NULL pointer guard */
+    CHECK(mnist_read_image_header(NULL, &count, &rows, &cols) == -1, "NULL file guard");
+
+    remove(path);
+    printf("mnist_read_image_header test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -640,6 +753,7 @@ int main(void)
     testing_conv2d_load();
     testing_linear_load();
     testing_read_be32();
+    testing_mnist_read_image_header();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

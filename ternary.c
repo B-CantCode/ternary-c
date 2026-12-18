@@ -565,3 +565,35 @@ int read_be32(FILE *f, uint32_t *out)
     *out = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) | ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
     return 0;
 }
+
+int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *cols)
+{
+    if (!f || !count || !rows || !cols)
+    {
+        return -1;
+    }
+
+    uint32_t magic, n, r, c;
+
+    if (read_be32(f, &magic) != 0 ||
+        read_be32(f, &n) != 0 ||
+        read_be32(f, &r) != 0   ||    
+        read_be32(f, &c) != 0)       
+    {
+        return -1;
+    }
+
+    if (magic != 2051)      // the images magic number
+    {
+        return -1;
+    }
+    if (r == 0 || c == 0)
+    {
+        return -1;
+    }
+
+    *count = n;
+    *rows = r;
+    *cols = c;
+    return 0;
+}
