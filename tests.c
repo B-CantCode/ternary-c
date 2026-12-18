@@ -2,7 +2,6 @@
 #include <stdlib.h>
 #include "ternary.h"
 
-
 /* tiny helper: count failures instead of crashing on the first one */
 static int failures = 0;
 #define CHECK(cond, msg)                                   \
@@ -172,7 +171,6 @@ static void testing_conv2d_layer(void)
 
     conv2d_layer(in, b1, b2, out, 2, 3, 3, 2, 1);
 
-    
     for (int i = 0; i < 4; i++)
     {
         CHECK(out[i] == expected[i], "conv2d_layer output");
@@ -184,16 +182,15 @@ void testing_gap_sum()
 {
     int in[8] = {
         // Channel 0 (2x2)
-         1,  2,
-         3,  4,
+        1, 2,
+        3, 4,
 
         // Channel 1 (2x2)
-        -1,  0,
-         5,  2
-    };
+        -1, 0,
+        5, 2};
 
     int out[2];
-    int expected[2] = { 10, 6 };
+    int expected[2] = {10, 6};
 
     gap_sum(in, out, 2, 2, 2);
 
@@ -209,40 +206,37 @@ void testing_channel_affine()
     // C = 2, H = 2, W = 2 (map_size = 4, total = 8)
     int x[8] = {
         // Channel 0
-         1,  2,
-         3,  4,
+        1, 2,
+        3, 4,
 
         // Channel 1
-        -1,  0,
-         5,  2
-    };
+        -1, 0,
+        5, 2};
 
     // Channel 0: x * 2 + 1
     // Channel 1: x * (-3) + 5
-    int scale[2] = { 2, -3 };
-    int shift[2] = { 1,  5 };
+    int scale[2] = {2, -3};
+    int shift[2] = {1, 5};
 
     Affine a = {
         .C = 2,
         .scale = scale,
-        .shift = shift
-    };
+        .shift = shift};
 
     int expected[8] = {
         // Channel 0: (1*2+1)=3, (2*2+1)=5, (3*2+1)=7, (4*2+1)=9
-         3,  5,
-         7,  9,
+        3, 5,
+        7, 9,
 
         // Channel 1: (-1*-3+5)=8, (0*-3+5)=5, (5*-3+5)=-10, (2*-3+5)=-1
-         8,  5,
-       -10, -1
-    };
+        8, 5,
+        -10, -1};
 
     affine_apply(&a, x, 2, 2);
 
     for (int i = 0; i < 8; i++)
     {
-        CHECK(x[i] == expected[i],"Affine Shifting checking\n");
+        CHECK(x[i] == expected[i], "Affine Shifting checking\n");
     }
     printf("Affine Checking Done\n");
 }
@@ -258,8 +252,7 @@ static void testing_conv2d_apply(void)
         // Channel 1 (3x3)
         2, 1, 0,
         3, 1, 4,
-        0, 2, 5
-    };
+        0, 2, 5};
 
     int8_t b1[8] = {1, 1, 1, -1, 1, 1, -1, 1};
     int8_t b2[8] = {1, -1, -1, -1, -1, 1, -1, -1};
@@ -277,9 +270,7 @@ static void testing_conv2d_apply(void)
         .bn = {
             .C = 1,
             .scale = scale,
-            .shift = shift
-        }
-    };
+            .shift = shift}};
 
     int out[4];
     // conv2d_layer gave {-5, 1, -1, 0}; applying x * 2 + 3 gives {-7, 5, 1, 3}
@@ -301,18 +292,17 @@ static void testing_linear_apply(void)
     /* Row 0: b1={1, 1,-1}, b2={ 1,-1,-1} -> w={1,  0, 1*-1} = {1,  0, -1}
      * Row 1: b1={1,-1, 1}, b2={-1,-1, 1} -> w={0, -1,  1}
      */
-    int8_t b1[6] = {1,  1, -1,   1, -1, 1};
-    int8_t b2[6] = {1, -1, -1,  -1, -1, 1};
-    int bias[2]  = {5, -2};
+    int8_t b1[6] = {1, 1, -1, 1, -1, 1};
+    int8_t b2[6] = {1, -1, -1, -1, -1, 1};
+    int bias[2] = {5, -2};
 
     /* 1. With bias */
     Linear fc = {
-        .b1   = b1,
-        .b2   = b2,
+        .b1 = b1,
+        .b2 = b2,
         .bias = bias,
-        .in   = 3,
-        .out  = 2
-    };
+        .in = 3,
+        .out = 2};
 
     int s[2];
     linear_apply(&fc, x, s);
@@ -322,12 +312,11 @@ static void testing_linear_apply(void)
 
     /* 2. Without bias (NULL) */
     Linear fc_nobias = {
-        .b1   = b1,
-        .b2   = b2,
+        .b1 = b1,
+        .b2 = b2,
         .bias = NULL,
-        .in   = 3,
-        .out  = 2
-    };
+        .in = 3,
+        .out = 2};
 
     int s_nobias[2];
     linear_apply(&fc_nobias, x, s_nobias);
@@ -340,6 +329,46 @@ static void testing_linear_apply(void)
     CHECK(safe[0] == 99 && safe[1] == 99, "linear_apply NULL struct guard");
 
     printf("linear_apply test done\n");
+}
+
+static void testing_load_i8(void)
+{
+    const char *path = "tmp_w.bin";
+    int8_t src[6] = {1, -1, 0, 1, -1, 1};
+
+    /* 1. Create a 6-byte binary file using "wb" */
+    FILE *wf = fopen(path, "wb");
+    CHECK(wf != NULL, "fopen tmp_w.bin for write");
+    if (!wf)
+    {
+        return;
+    }
+    size_t written = fwrite(src, 1, 6, wf);
+    fclose(wf);
+    CHECK(written == 6, "fwrite 6 bytes");
+
+    /* 2. Exact read: verify return code 0 and every byte (including -1 / 0xFF) */
+    int8_t dst[6] = {0};
+    int rc = load_i8(path, dst, 6);
+    CHECK(rc == 0, "load_i8 exact read returns 0");
+    for (int i = 0; i < 6; i++)
+    {
+        CHECK(dst[i] == src[i], "load_i8 byte matches");
+    }
+
+    /* 3. Short-read test: ask for 8 bytes from a 6-byte file */
+    int8_t big[8] = {0};
+    CHECK(load_i8(path, big, 8) == -1, "load_i8 short read returns -1");
+
+    /* Guard checks */
+    CHECK(load_i8(NULL, dst, 6) == -1, "load_i8 NULL path");
+    CHECK(load_i8(path, NULL, 6) == -1, "load_i8 NULL buffer");
+    CHECK(load_i8("no_such_file.bin", dst, 6) == -1, "load_i8 missing file");
+
+    /* 4. Clean up the temp file */
+    remove(path);
+
+    printf("load_i8 test done\n");
 }
 
 int main(void)
@@ -356,6 +385,7 @@ int main(void)
     testing_channel_affine();
     testing_conv2d_apply();
     testing_linear_apply();
+    testing_load_i8();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

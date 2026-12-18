@@ -18,7 +18,8 @@ typedef struct
     Affine bn;
 } Conv2d;
 
-typedef struct{
+typedef struct
+{
     const int8_t *b1;
     const int8_t *b2;
     const int *bias;
@@ -60,4 +61,8 @@ void channel_affine(int *x, const int *scale, const int *shift, int C, int H, in
 
 void affine_apply(const Affine *a, int *x, int H, int W);
 void conv2d_apply(const Conv2d *c, const int *in, int *out, int H, int W);
+void linear_apply(const Linear *l, const int *x, int *scores);
+
+/* below are used for reading and loading the data*/
+int load_i8(const char *path, int8_t *buffer, size_t size_read);
 #endif

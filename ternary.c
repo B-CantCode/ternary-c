@@ -35,7 +35,7 @@ int ternary_dot(const int8_t *w, const int *x, int n)
             break;
 
         default:
-            printf("Anomoly %d", w[i]);
+            printf("Anomaly %d\n", w[i]);
             break;
         }
     }
@@ -61,7 +61,7 @@ int binary_dot(const int8_t *b, const int *x, int n)
             break;
 
         default:
-            printf("Error in %d", x[i]);
+            printf("binary_dot: bad weight %d\n", b[i]);
             break;
         }
     }
@@ -84,7 +84,7 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
 
 {
 
-    int kernal_size = Kernel * Kernel;
+    int kernel_size = Kernel * Kernel;
     int out_H = Height - Kernel + 1;
     int out_W = Width - Kernel + 1;
 
@@ -93,7 +93,7 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
         return;
     }
 
-    int *window = (int *)malloc(kernal_size * sizeof(int));
+    int *window = (int *)malloc(kernel_size * sizeof(int));
     if (window == NULL)
     {
         return;
@@ -112,7 +112,7 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
                 }
             }
 
-            out[i * out_W + r] = (binary_dot(b1, window, kernal_size) + binary_dot(b2, window, kernal_size)) >> 1;
+            out[i * out_W + r] = (binary_dot(b1, window, kernel_size) + binary_dot(b2, window, kernel_size)) >> 1;
         }
     }
 
@@ -357,4 +357,28 @@ void linear_apply(const Linear *l, const int *x, int *scores)
     }
 
     linear(l->b1, l->b2, l->bias, x, scores, l->in, l->out);
+}
+
+int load_i8(const char *path, int8_t *buffer, size_t size_read)
+{
+    if (path == NULL || buffer == NULL)
+    {
+        return -1;
+    }
+
+    FILE *f = fopen(path, "rb");
+    if (!f)
+    {
+        return -1;
+    }
+
+    size_t payload = fread(buffer, 1, size_read, f);
+    fclose(f);
+
+    if (payload != size_read)
+    {
+        return -1;
+    }
+
+    return 0;
 }
