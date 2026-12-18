@@ -348,3 +348,13 @@ void conv2d_apply(const Conv2d *c, const int *in, int *out, int H, int W)
     conv2d_layer(in, c->b1, c->b2, out, c->Cin, H, W, c->K, c->F);
     affine_apply(&c->bn, out, out_H, out_W);
 }
+
+void linear_apply(const Linear *l, const int *x, int *scores)
+{
+    if (!l || !x || !scores)
+    {
+        return;
+    }
+
+    linear(l->b1, l->b2, l->bias, x, scores, l->in, l->out);
+}

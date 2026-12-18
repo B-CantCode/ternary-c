@@ -294,6 +294,54 @@ static void testing_conv2d_apply(void)
     printf("conv2d_apply test done\n");
 }
 
+static void testing_linear_apply(void)
+{
+    int x[3] = {2, -1, 3};
+
+    /* Row 0: b1={1, 1,-1}, b2={ 1,-1,-1} -> w={1,  0, 1*-1} = {1,  0, -1}
+     * Row 1: b1={1,-1, 1}, b2={-1,-1, 1} -> w={0, -1,  1}
+     */
+    int8_t b1[6] = {1,  1, -1,   1, -1, 1};
+    int8_t b2[6] = {1, -1, -1,  -1, -1, 1};
+    int bias[2]  = {5, -2};
+
+    /* 1. With bias */
+    Linear fc = {
+        .b1   = b1,
+        .b2   = b2,
+        .bias = bias,
+        .in   = 3,
+        .out  = 2
+    };
+
+    int s[2];
+    linear_apply(&fc, x, s);
+    /* raw dot: row0 = -1, row1 = 4 -> with bias: row0 = 4, row1 = 2 */
+    CHECK(s[0] == 4 && s[1] == 2, "linear_apply with bias");
+    CHECK(argmax(s, 2) == 0, "linear_apply argmax with bias");
+
+    /* 2. Without bias (NULL) */
+    Linear fc_nobias = {
+        .b1   = b1,
+        .b2   = b2,
+        .bias = NULL,
+        .in   = 3,
+        .out  = 2
+    };
+
+    int s_nobias[2];
+    linear_apply(&fc_nobias, x, s_nobias);
+    CHECK(s_nobias[0] == -1 && s_nobias[1] == 4, "linear_apply NULL bias");
+    CHECK(argmax(s_nobias, 2) == 1, "linear_apply argmax NULL bias");
+
+    /* 3. NULL struct guard leaves output untouched */
+    int safe[2] = {99, 99};
+    linear_apply(NULL, x, safe);
+    CHECK(safe[0] == 99 && safe[1] == 99, "linear_apply NULL struct guard");
+
+    printf("linear_apply test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -307,6 +355,7 @@ int main(void)
     testing_gap_sum();
     testing_channel_affine();
     testing_conv2d_apply();
+    testing_linear_apply();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

@@ -18,6 +18,14 @@ typedef struct
     Affine bn;
 } Conv2d;
 
+typedef struct{
+    const int8_t *b1;
+    const int8_t *b2;
+    const int *bias;
+    int in;
+    int out;
+} Linear;
+
 /* dot products */
 int ternary_dot_ref(const int8_t *w, const int *x, int n);
 int ternary_dot(const int8_t *w, const int *x, int n);
