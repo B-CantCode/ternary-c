@@ -583,7 +583,7 @@ int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *
         return -1;
     }
 
-    if (magic != 2051)      // the images magic number
+    if (magic != MNIST_IMAGES_MAGIC)
     {
         return -1;
     }
@@ -595,5 +595,29 @@ int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *
     *count = n;
     *rows = r;
     *cols = c;
+    return 0;
+}
+
+int mnist_read_label_header(FILE *f, uint32_t *count)
+{
+    if (!f || !count)
+    {
+        return -1;
+    }
+
+    uint32_t magic, n;
+
+    if (read_be32(f, &magic) != 0 ||
+        read_be32(f, &n) != 0)
+    {
+        return -1;
+    }
+
+    if (magic != MNIST_LABELS_MAGIC)
+    {
+        return -1;
+    }
+
+    *count = n;
     return 0;
 }

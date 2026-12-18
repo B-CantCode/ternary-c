@@ -2,6 +2,11 @@
 #define TERNARY_H
 
 #include <stdint.h>
+#include <stdio.h> /* FILE */
+
+/* IDX magic numbers: 00 00 <type 08 = unsigned byte> <number of dimensions> */
+#define MNIST_IMAGES_MAGIC 2051 /* 0x00000803: bytes, 3 dims (count, rows, cols) */
+#define MNIST_LABELS_MAGIC 2049 /* 0x00000801: bytes, 1 dim  (count) */
 
 typedef struct
 {
@@ -78,4 +83,5 @@ int linear_load(Linear *l, int in, int out,
 void linear_free(Linear *l);
 int read_be32(FILE *f, uint32_t *out);
 int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *cols);
+int mnist_read_label_header(FILE *f, uint32_t *count);
 #endif

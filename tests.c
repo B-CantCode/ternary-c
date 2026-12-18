@@ -734,6 +734,82 @@ static void testing_mnist_read_image_header(void)
     printf("mnist_read_image_header test done\n");
 }
 
+static void testing_mnist_read_label_header(void)
+{
+    const char *path = "tmp_lbl.bin";
+
+    /* magic 2049, count 5, then three label bytes 7, 2, 9 */
+    uint8_t good[11] = {0, 0, 8, 1, 0, 0, 0, 5, 7, 2, 9};
+
+    FILE *wf = fopen(path, "wb");
+    CHECK(wf != NULL, "fopen tmp_lbl.bin for write");
+    if (!wf)
+    {
+        return;
+    }
+    fwrite(good, 1, sizeof(good), wf);
+    fclose(wf);
+
+    /* 1. good header: count read, and the file is left sitting on the first label */
+    FILE *f = fopen(path, "rb");
+    CHECK(f != NULL, "fopen tmp_lbl.bin for read");
+    if (!f)
+    {
+        remove(path);
+        return;
+    }
+    uint32_t count = 0;
+    CHECK(mnist_read_label_header(f, &count) == 0, "label header returns 0");
+    CHECK(count == 5, "label header count");
+    CHECK(ftell(f) == 8, "file position is just after the 8-byte header");
+    int first = fgetc(f);
+    CHECK(first == 7, "next byte is the first label");
+    fclose(f);
+
+    /* 2. images magic (2051) must be rejected by the label reader */
+    uint8_t wrong[8] = {0, 0, 8, 3, 0, 0, 0, 5};
+    wf = fopen(path, "wb");
+    if (wf)
+    {
+        fwrite(wrong, 1, sizeof(wrong), wf);
+        fclose(wf);
+    }
+    f = fopen(path, "rb");
+    if (f)
+    {
+        count = 123;
+        CHECK(mnist_read_label_header(f, &count) == -1, "label header rejects images magic");
+        CHECK(count == 123, "count untouched on failure");
+        fclose(f);
+    }
+
+    /* 3. header cut short: only 6 bytes */
+    wf = fopen(path, "wb");
+    if (wf)
+    {
+        fwrite(good, 1, 6, wf);
+        fclose(wf);
+    }
+    f = fopen(path, "rb");
+    if (f)
+    {
+        CHECK(mnist_read_label_header(f, &count) == -1, "label header short file returns -1");
+        fclose(f);
+    }
+
+    /* 4. guards */
+    CHECK(mnist_read_label_header(NULL, &count) == -1, "label header NULL file");
+    f = fopen(path, "rb");
+    if (f)
+    {
+        CHECK(mnist_read_label_header(f, NULL) == -1, "label header NULL count");
+        fclose(f);
+    }
+
+    remove(path);
+    printf("mnist_read_label_header test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -754,6 +830,7 @@ int main(void)
     testing_linear_load();
     testing_read_be32();
     testing_mnist_read_image_header();
+    testing_mnist_read_label_header();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else
