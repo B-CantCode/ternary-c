@@ -116,6 +116,26 @@ static void testing_maxpool(void)
     int out[4];
     maxpool2d(in, out, 1, 4, 4, 2);
     CHECK(out[0] == 4 && out[1] == 5 && out[2] == 2 && out[3] == 7, "maxpool 2x2");
+
+    /* odd size: 3x3 with P=2 keeps only the top-left 2x2 window, leftovers dropped */
+    int odd[9] = {1, 4, 9,
+                  3, 2, 9,
+                  9, 9, 9};
+    int odd_out[1] = {0};
+    maxpool2d(odd, odd_out, 1, 3, 3, 2);
+    CHECK(odd_out[0] == 4, "maxpool drops leftover rows/cols");
+
+    /* guards: bad arguments leave the output untouched */
+    int g[4] = {99, 99, 99, 99};
+    maxpool2d(in, g, 1, 4, 4, 0); /* P = 0 would divide by zero */
+    CHECK(g[0] == 99 && g[3] == 99, "maxpool P=0 guard");
+    maxpool2d(in, g, 1, 4, 4, 5); /* window bigger than the image */
+    CHECK(g[0] == 99 && g[3] == 99, "maxpool P>H guard");
+    maxpool2d(in, g, 0, 4, 4, 2); /* no channels */
+    CHECK(g[0] == 99 && g[3] == 99, "maxpool C=0 guard");
+    maxpool2d(NULL, g, 1, 4, 4, 2); /* must not crash */
+    maxpool2d(in, NULL, 1, 4, 4, 2);
+
     printf("maxpool test done\n");
 }
 
@@ -147,6 +167,16 @@ static void testing_forward(void)
     int c = forward(img, 3, 3, cb, cb, 2, lb1, lb2, NULL, 2, scores);
     /* conv: 12,16,24,28 -> relu same -> class0 = 80, class1 = -80 */
     CHECK(scores[0] == 80 && scores[1] == -80 && c == 0, "forward pass");
+
+    /* guards: bad arguments return -1 and leave scores untouched */
+    int keep[2] = {99, 99};
+    CHECK(forward(img, 1, 1, cb, cb, 2, lb1, lb2, NULL, 2, keep) == -1, "forward H<K guard");
+    CHECK(forward(img, 3, 1, cb, cb, 2, lb1, lb2, NULL, 2, keep) == -1, "forward W<K guard");
+    CHECK(forward(img, 3, 3, cb, cb, 0, lb1, lb2, NULL, 2, keep) == -1, "forward K=0 guard");
+    CHECK(forward(img, 3, 3, cb, cb, 2, lb1, lb2, NULL, 0, keep) == -1, "forward classes=0 guard");
+    CHECK(forward(NULL, 3, 3, cb, cb, 2, lb1, lb2, NULL, 2, keep) == -1, "forward NULL img guard");
+    CHECK(keep[0] == 99 && keep[1] == 99, "forward guards leave scores untouched");
+
     printf("forward test done\n");
 }
 
@@ -933,6 +963,134 @@ static void testing_net_predict(void)
     printf("net_predict test done\n");
 }
 
+static void testing_mnist_accuracy(void)
+{
+    const char *img_path = "tmp_acc_img.bin";
+    const char *lbl_path = "tmp_acc_lbl.bin";
+
+    /* 1. Build 3x3 MNIST image file: magic=2051, count=3, rows=3, cols=3 */
+    uint8_t img_hdr[16] = {
+        0x00, 0x00, 0x08, 0x03,
+        0x00, 0x00, 0x00, 0x03,
+        0x00, 0x00, 0x00, 0x03,
+        0x00, 0x00, 0x00, 0x03};
+    uint8_t pixels[27] = {
+        /* A: 1..9 */
+        1, 2, 3, 4, 5, 6, 7, 8, 9,
+        /* B: nine 0s */
+        0, 0, 0, 0, 0, 0, 0, 0, 0,
+        /* C: nine 1s */
+        1, 1, 1, 1, 1, 1, 1, 1, 1};
+
+    FILE *f = fopen(img_path, "wb");
+    CHECK(f != NULL, "fopen tmp_acc_img.bin write");
+    if (f)
+    {
+        CHECK(fwrite(img_hdr, 1, sizeof(img_hdr), f) == sizeof(img_hdr), "write img hdr");
+        CHECK(fwrite(pixels, 1, sizeof(pixels), f) == sizeof(pixels), "write 27 pixels");
+        fclose(f);
+    }
+
+    /* 2. Build label file: magic=2049, count=3, labels={0, 1, 0} */
+    uint8_t lbl_hdr[8] = {
+        0x00, 0x00, 0x08, 0x01,
+        0x00, 0x00, 0x00, 0x03};
+    uint8_t labels[3] = {0, 1, 0};
+
+    f = fopen(lbl_path, "wb");
+    CHECK(f != NULL, "fopen tmp_acc_lbl.bin write");
+    if (f)
+    {
+        CHECK(fwrite(lbl_hdr, 1, sizeof(lbl_hdr), f) == sizeof(lbl_hdr), "write lbl hdr");
+        CHECK(fwrite(labels, 1, sizeof(labels), f) == sizeof(labels), "write 3 labels");
+        fclose(f);
+    }
+
+    /* 3. Toy network */
+    int8_t cb[4] = {1, 1, 1, 1};
+    int scale[1] = {1};
+    int shift[1] = {0};
+    Conv2d conv = {
+        .Cin = 1,
+        .K = 2,
+        .F = 1,
+        .b1 = cb,
+        .b2 = cb,
+        .bn = {.C = 1, .scale = scale, .shift = shift}};
+
+    int8_t lb1[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+    int8_t lb2[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+    int bias[2] = {0, 50};
+    Linear fc = {
+        .b1 = lb1,
+        .b2 = lb2,
+        .bias = bias,
+        .in = 4,
+        .out = 2};
+
+    uint32_t correct = 0, total = 0;
+
+    /* All 3 images (limit = 0): A right, B right, C wrong -> 2/3 */
+    CHECK(mnist_accuracy(img_path, lbl_path, &conv, &fc, 0, &correct, &total) == 0,
+          "mnist_accuracy limit=0 rc");
+    CHECK(correct == 2u && total == 3u, "mnist_accuracy limit=0 gives 2/3");
+
+    /* First 2 images (limit = 2): A right, B right -> 2/2 */
+    CHECK(mnist_accuracy(img_path, lbl_path, &conv, &fc, 2, &correct, &total) == 0,
+          "mnist_accuracy limit=2 rc");
+    CHECK(correct == 2u && total == 2u, "mnist_accuracy limit=2 gives 2/2");
+
+    /* Limit bigger than count clamps to 3 */
+    CHECK(mnist_accuracy(img_path, lbl_path, &conv, &fc, 10, &correct, &total) == 0,
+          "mnist_accuracy limit=10 rc");
+    CHECK(correct == 2u && total == 3u, "mnist_accuracy limit=10 clamps to 2/3");
+
+    /* Error checks: Cin != 1 and missing file leave outputs untouched */
+    correct = 99u;
+    total = 99u;
+    conv.Cin = 3;
+    CHECK(mnist_accuracy(img_path, lbl_path, &conv, &fc, 0, &correct, &total) == -1,
+          "mnist_accuracy rejects Cin != 1");
+    CHECK(correct == 99u && total == 99u, "mnist_accuracy keeps outs on error");
+    conv.Cin = 1;
+
+    CHECK(mnist_accuracy("no_such_img.bin", lbl_path, &conv, &fc, 0, &correct, &total) == -1,
+          "mnist_accuracy missing image file");
+
+    remove(img_path);
+    remove(lbl_path);
+    printf("mnist_accuracy test done\n");
+}
+
+static void testing_conv_guards(void)
+{
+    /* bad sizes must leave the output exactly as it was (K = 0 used to write past the end) */
+    int img[16] = {0};
+    int8_t w[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    int out[4] = {7, 7, 7, 7};
+
+    conv2d(img, w, w, out, 4, 4, 0);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d K=0 guard");
+    conv2d(img, w, w, out, 2, 4, 3);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d H<K guard");
+    conv2d(NULL, w, w, out, 4, 4, 3);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d NULL guard");
+
+    conv2d_multi(img, w, w, out, 4, 4, 0, 1);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d_multi K=0 guard");
+    conv2d_multi(img, w, w, out, 4, 4, 3, 0);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d_multi F=0 guard");
+
+    conv2d_layer(img, w, w, out, 1, 2, 2, 3, 1);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d_layer H<K guard");
+    conv2d_layer(img, w, w, out, 0, 4, 4, 3, 1);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d_layer Cin=0 guard");
+    conv2d_layer(img, w, w, out, 1, 4, 4, 0, 1);
+    CHECK(out[0] == 7 && out[3] == 7, "conv2d_layer K=0 guard");
+
+    printf("conv guards test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -956,6 +1114,8 @@ int main(void)
     testing_mnist_read_label_header();
     testing_mnist_read_image_and_label();
     testing_net_predict();
+    testing_mnist_accuracy();
+    testing_conv_guards();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

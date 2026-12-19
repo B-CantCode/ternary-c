@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <limits.h>
 #include "ternary.h"
 
 int ternary_dot_ref(const int8_t *w, const int *x, int n)
@@ -84,14 +85,14 @@ void conv2d(const int *img, const int8_t *b1, const int8_t *b2, int *out, int He
 
 {
 
+    if (!img || !b1 || !b2 || !out || Kernel <= 0 || Height < Kernel || Width < Kernel)
+    {
+        return; /* K <= 0 would make out_H bigger than the input and write past out */
+    }
+
     int kernel_size = Kernel * Kernel;
     int out_H = Height - Kernel + 1;
     int out_W = Width - Kernel + 1;
-
-    if (Height < Kernel || Width < Kernel)
-    {
-        return;
-    }
 
     int *window = (int *)malloc(kernel_size * sizeof(int));
     if (window == NULL)
@@ -171,6 +172,15 @@ int forward(const int *img, int H, int W,
             const int8_t *lb1, const int8_t *lb2, const int *bias, int classes,
             int *scores)
 {
+    if (!img || !cb1 || !cb2 || !lb1 || !lb2 || !scores)
+    {
+        return -1; /* bias may be NULL */
+    }
+    if (K <= 0 || classes <= 0 || H < K || W < K)
+    {
+        return -1;
+    }
+
     int out_H = H - K + 1;
     int out_W = W - K + 1;
     int image_payload = out_H * out_W;
@@ -192,6 +202,10 @@ int forward(const int *img, int H, int W,
 void conv2d_multi(const int *img, const int8_t *b1, const int8_t *b2,
                   int *out, int H, int W, int K, int F)
 {
+    if (!img || !b1 || !b2 || !out || K <= 0 || F <= 0 || H < K || W < K)
+    {
+        return;
+    }
 
     int size = K * K;
     int out_H = H - K + 1;
@@ -205,6 +219,14 @@ void conv2d_multi(const int *img, const int8_t *b1, const int8_t *b2,
 
 void maxpool2d(const int *in, int *out, int C, int H, int W, int P)
 {
+    /* H or W not a multiple of P: the leftover rows/columns are dropped
+     * (same as PyTorch's default). Reads stay in bounds because every
+     * window starts at r*P and ends before out_H*P <= H. */
+    if (!in || !out || C <= 0 || P <= 0 || H < P || W < P)
+    {
+        return;
+    }
+
     int out_H = H / P;
     int out_W = W / P;
     int in_map_size = H * W;
@@ -245,13 +267,20 @@ void maxpool2d(const int *in, int *out, int C, int H, int W, int P)
 void conv2d_layer(const int *in, const int8_t *b1, const int8_t *b2,
                   int *out, int Cin, int H, int W, int K, int F)
 {
+    /* checked up front: conv2d below returns silently on bad sizes, which
+     * would leave temp uninitialised and get added into out */
+    if (!in || !b1 || !b2 || !out || Cin <= 0 || F <= 0 || K <= 0 || H < K || W < K)
+    {
+        return;
+    }
+
     int out_H = H - K + 1;
     int out_W = W - K + 1;
     int out_map_size = out_H * out_W;
     int in_map_size = W * H;
     int k_size = K * K;
 
-    int *temp = (int *)malloc(out_map_size * sizeof(int));
+    int *temp = (int *)calloc((size_t)out_map_size, sizeof(int));
     if (!temp)
     {
         return;
@@ -696,4 +725,143 @@ int net_predict(const Conv2d *conv, const Linear *fc,
     linear_apply(fc, conv_buf, scores);
 
     return argmax(scores, fc->out);
+}
+
+int mnist_accuracy(const char *img_path, const char *lbl_path,
+                   const Conv2d *conv, const Linear *fc,
+                   uint32_t limit, uint32_t *correct, uint32_t *total)
+{
+    if (!img_path || !lbl_path || !conv || !fc || !correct || !total)
+    {
+        return -1;
+    }
+
+    if (conv->Cin != 1 || conv->K <= 0 || conv->F <= 0 ||
+        conv->bn.C != conv->F || fc->out <= 0 || fc->in <= 0)
+    {
+        return -1;
+    }
+
+    int rc = -1;
+    FILE *fi = NULL, *fl = NULL;
+    int *img_buf = NULL, *conv_buf = NULL, *scores = NULL;
+
+    fi = fopen(img_path, "rb");
+    if (!fi)
+    {
+        goto cleanup;
+    }
+
+    fl = fopen(lbl_path, "rb");
+    if (!fl)
+    {
+        goto cleanup;
+    }
+
+    uint32_t img_count = 0, rows = 0, cols = 0, lbl_count = 0;
+    if (mnist_read_image_header(fi, &img_count, &rows, &cols) != 0 ||
+        mnist_read_label_header(fl, &lbl_count) != 0)
+    {
+        goto cleanup;
+    }
+
+    if (img_count != lbl_count)
+    {
+        goto cleanup;
+    }
+
+    if (rows < (uint32_t)conv->K || cols < (uint32_t)conv->K ||
+        rows > (uint32_t)INT_MAX || cols > (uint32_t)INT_MAX)
+    {
+        goto cleanup;
+    }
+
+    uint32_t out_H = rows - (uint32_t)conv->K + 1u;
+    uint32_t out_W = cols - (uint32_t)conv->K + 1u;
+
+    /* Overflow-safe buffer size math */
+    if ((size_t)rows > SIZE_MAX / (size_t)cols)
+    {
+        goto cleanup;
+    }
+    size_t n_pixels = (size_t)rows * (size_t)cols;
+
+    if ((size_t)out_H > SIZE_MAX / (size_t)out_W)
+    {
+        goto cleanup;
+    }
+    size_t hw = (size_t)out_H * (size_t)out_W;
+
+    if ((size_t)conv->F > SIZE_MAX / hw)
+    {
+        goto cleanup;
+    }
+    size_t flat_n = (size_t)conv->F * hw;
+
+    if ((size_t)fc->in != flat_n)
+    {
+        goto cleanup;
+    }
+
+    if (n_pixels > SIZE_MAX / sizeof(int) ||
+        flat_n > SIZE_MAX / sizeof(int) ||
+        (size_t)fc->out > SIZE_MAX / sizeof(int))
+    {
+        goto cleanup;
+    }
+
+    img_buf = calloc(n_pixels, sizeof(int));
+    conv_buf = calloc(flat_n, sizeof(int));
+    scores = calloc((size_t)fc->out, sizeof(int));
+    if (!img_buf || !conv_buf || !scores)
+    {
+        goto cleanup;
+    }
+
+    uint32_t n = (limit == 0 || limit > img_count) ? img_count : limit;
+    uint32_t hits = 0;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        if (mnist_read_image(fi, img_buf, n_pixels) != 0)
+        {
+            goto cleanup;
+        }
+
+        int lbl = mnist_read_label(fl);
+        if (lbl < 0)
+        {
+            goto cleanup;
+        }
+
+        int pred = net_predict(conv, fc, img_buf, (int)rows, (int)cols,
+                               conv_buf, scores);
+        if (pred < 0)
+        {
+            goto cleanup;
+        }
+
+        if (pred == lbl)
+        {
+            hits++;
+        }
+    }
+
+    *correct = hits;
+    *total = n;
+    rc = 0;
+
+cleanup:
+    free(scores);
+    free(conv_buf);
+    free(img_buf);
+    if (fl)
+    {
+        fclose(fl);
+    }
+    if (fi)
+    {
+        fclose(fi);
+    }
+    return rc;
 }

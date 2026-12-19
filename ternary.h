@@ -53,7 +53,7 @@ void relu(int *x, int n);
 /* ties go to the lowest index */
 int argmax(const int *s, int n);
 
-/* conv2d -> relu -> linear -> argmax; returns -1 on allocation failure */
+/* conv2d -> relu -> linear -> argmax; returns -1 on allocation failure or bad arguments */
 int forward(const int *img, int H, int W,
             const int8_t *cb1, const int8_t *cb2, int K,
             const int8_t *lb1, const int8_t *lb2, const int *bias, int classes,
@@ -90,4 +90,7 @@ int mnist_read_label(FILE *f);
 int net_predict(const Conv2d *conv, const Linear *fc,
                 const int *img, int H, int W,
                 int *conv_buf, int *scores);
+int mnist_accuracy(const char *img_path, const char *lbl_path,
+                   const Conv2d *conv, const Linear *fc,
+                   uint32_t limit, uint32_t *correct, uint32_t *total);
 #endif
