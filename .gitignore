@@ -1,1 +1,10 @@
 *.exe
+*.o
+*.bin
+.vscode/
+data/
+abl/
+!weights/*.bin
+weights/c_scores_test.bin
+!weights_xnor/*.bin
+weights_xnor/c_*.bin
