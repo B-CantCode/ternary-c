@@ -561,7 +561,7 @@ int read_be32(FILE *f, uint32_t *out)
     {
         return -1;
     }
-    
+
     *out = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) | ((uint32_t)buffer[2] << 8) | (uint32_t)buffer[3];
     return 0;
 }
@@ -577,8 +577,8 @@ int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *
 
     if (read_be32(f, &magic) != 0 ||
         read_be32(f, &n) != 0 ||
-        read_be32(f, &r) != 0   ||    
-        read_be32(f, &c) != 0)       
+        read_be32(f, &r) != 0 ||
+        read_be32(f, &c) != 0)
     {
         return -1;
     }
@@ -620,4 +620,80 @@ int mnist_read_label_header(FILE *f, uint32_t *count)
 
     *count = n;
     return 0;
+}
+
+int mnist_read_image(FILE *f, int *out, size_t n_pixels)
+{
+    if (!f || !out)
+    {
+        return -1;
+    }
+
+    for (size_t i = 0; i < n_pixels; i++)
+    {
+        int c = fgetc(f);
+        if (c == EOF)
+        {
+            return -1;
+        }
+        out[i] = c;
+    }
+
+    return 0;
+}
+
+int mnist_read_label(FILE *f)
+{
+    if (!f)
+    {
+        return -1;
+    }
+
+    int c = fgetc(f);
+    if (c == EOF || c > 9)
+    {
+        return -1;
+    }
+
+    return c;
+}
+
+int net_predict(const Conv2d *conv, const Linear *fc,
+                const int *img, int H, int W,
+                int *conv_buf, int *scores)
+{
+    if (!conv || !fc || !img || !conv_buf || !scores)
+    {
+        return -1;
+    }
+
+    if (conv->Cin <= 0 || conv->K <= 0 || conv->F <= 0 || fc->out <= 0)
+    {
+        return -1;
+    }
+
+    if (H < conv->K || W < conv->K)
+    {
+        return -1;
+    }
+
+    if (conv->bn.C != conv->F)
+    {
+        return -1;
+    }
+
+    int out_H = H - conv->K + 1;
+    int out_W = W - conv->K + 1;
+    int flat_n = conv->F * out_H * out_W;
+
+    if (fc->in != flat_n)
+    {
+        return -1;
+    }
+
+    conv2d_apply(conv, img, conv_buf, H, W);
+    relu(conv_buf, flat_n);
+    linear_apply(fc, conv_buf, scores);
+
+    return argmax(scores, fc->out);
 }

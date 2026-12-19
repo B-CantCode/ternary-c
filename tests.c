@@ -644,8 +644,7 @@ static void testing_mnist_read_image_header(void)
         0x00, 0x00, 0x08, 0x03,
         0x00, 0x00, 0x27, 0x10,
         0x00, 0x00, 0x00, 0x1C,
-        0x00, 0x00, 0x00, 0x1C
-    };
+        0x00, 0x00, 0x00, 0x1C};
     CHECK(write_hdr(path, valid, sizeof(valid)) == 0, "write valid header");
     f = fopen(path, "rb");
     CHECK(f != NULL, "open valid header");
@@ -661,14 +660,15 @@ static void testing_mnist_read_image_header(void)
         0x00, 0x00, 0x08, 0x01,
         0x00, 0x00, 0x27, 0x10,
         0x00, 0x00, 0x00, 0x1C,
-        0x00, 0x00, 0x00, 0x1C
-    };
+        0x00, 0x00, 0x00, 0x1C};
     CHECK(write_hdr(path, bad_magic, sizeof(bad_magic)) == 0, "write bad_magic header");
     f = fopen(path, "rb");
     CHECK(f != NULL, "open bad_magic header");
     if (f)
     {
-        count = 99u; rows = 88u; cols = 77u;
+        count = 99u;
+        rows = 88u;
+        cols = 77u;
         CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "bad magic returns -1");
         CHECK(count == 99u && rows == 88u && cols == 77u, "bad magic leaves outs untouched");
         fclose(f);
@@ -679,14 +679,15 @@ static void testing_mnist_read_image_header(void)
         0x00, 0x00, 0x08, 0x03,
         0x00, 0x00, 0x27, 0x10,
         0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x1C
-    };
+        0x00, 0x00, 0x00, 0x1C};
     CHECK(write_hdr(path, zero_rows, sizeof(zero_rows)) == 0, "write zero_rows header");
     f = fopen(path, "rb");
     CHECK(f != NULL, "open zero_rows header");
     if (f)
     {
-        count = 99u; rows = 88u; cols = 77u;
+        count = 99u;
+        rows = 88u;
+        cols = 77u;
         CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "zero rows returns -1");
         CHECK(count == 99u && rows == 88u && cols == 77u, "zero rows leaves outs untouched");
         fclose(f);
@@ -697,14 +698,15 @@ static void testing_mnist_read_image_header(void)
         0x00, 0x00, 0x08, 0x03,
         0x00, 0x00, 0x27, 0x10,
         0x00, 0x00, 0x00, 0x1C,
-        0x00, 0x00, 0x00, 0x00
-    };
+        0x00, 0x00, 0x00, 0x00};
     CHECK(write_hdr(path, zero_cols, sizeof(zero_cols)) == 0, "write zero_cols header");
     f = fopen(path, "rb");
     CHECK(f != NULL, "open zero_cols header");
     if (f)
     {
-        count = 99u; rows = 88u; cols = 77u;
+        count = 99u;
+        rows = 88u;
+        cols = 77u;
         CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "zero cols returns -1");
         CHECK(count == 99u && rows == 88u && cols == 77u, "zero cols leaves outs untouched");
         fclose(f);
@@ -714,14 +716,15 @@ static void testing_mnist_read_image_header(void)
     uint8_t short_hdr[12] = {
         0x00, 0x00, 0x08, 0x03,
         0x00, 0x00, 0x27, 0x10,
-        0x00, 0x00, 0x00, 0x1C
-    };
+        0x00, 0x00, 0x00, 0x1C};
     CHECK(write_hdr(path, short_hdr, sizeof(short_hdr)) == 0, "write short header");
     f = fopen(path, "rb");
     CHECK(f != NULL, "open short header");
     if (f)
     {
-        count = 99u; rows = 88u; cols = 77u;
+        count = 99u;
+        rows = 88u;
+        cols = 77u;
         CHECK(mnist_read_image_header(f, &count, &rows, &cols) == -1, "short header returns -1");
         CHECK(count == 99u && rows == 88u && cols == 77u, "short header leaves outs untouched");
         fclose(f);
@@ -810,6 +813,126 @@ static void testing_mnist_read_label_header(void)
     printf("mnist_read_label_header test done\n");
 }
 
+static void testing_mnist_read_image_and_label(void)
+{
+    const char *img_path = "tmp_imgs.bin";
+    const char *lbl_path = "tmp_lbls.bin";
+    int img[4] = {0};
+
+    /* 1. Write two 2x2 toy images (200 and 255 catch the signed int8_t trap) */
+    uint8_t raw_pixels[8] = {10, 200, 255, 0, 1, 2, 3, 4};
+    FILE *f = fopen(img_path, "wb");
+    CHECK(f != NULL, "fopen tmp_imgs.bin for write");
+    if (f)
+    {
+        CHECK(fwrite(raw_pixels, 1, 8, f) == 8, "fwrite 8 pixel bytes");
+        fclose(f);
+    }
+
+    /* Read both images sequentially, then confirm EOF returns -1 */
+    f = fopen(img_path, "rb");
+    CHECK(f != NULL, "fopen tmp_imgs.bin for read");
+    if (f)
+    {
+        int expect1[4] = {10, 200, 255, 0};
+        int expect2[4] = {1, 2, 3, 4};
+
+        CHECK(mnist_read_image(f, img, 4) == 0, "mnist_read_image #1 rc");
+        for (int i = 0; i < 4; i++)
+        {
+            CHECK(img[i] == expect1[i], "mnist_read_image #1 pixel");
+        }
+
+        CHECK(mnist_read_image(f, img, 4) == 0, "mnist_read_image #2 rc");
+        for (int i = 0; i < 4; i++)
+        {
+            CHECK(img[i] == expect2[i], "mnist_read_image #2 pixel");
+        }
+
+        CHECK(mnist_read_image(f, img, 4) == -1, "mnist_read_image #3 EOF");
+        CHECK(mnist_read_image(f, NULL, 4) == -1, "mnist_read_image NULL out");
+        fclose(f);
+    }
+    CHECK(mnist_read_image(NULL, img, 4) == -1, "mnist_read_image NULL file");
+
+    /* 2. Write 3 toy labels, read all 3, then confirm 4th read returns -1 */
+    uint8_t raw_labels[3] = {7, 2, 9};
+    f = fopen(lbl_path, "wb");
+    CHECK(f != NULL, "fopen tmp_lbls.bin for write");
+    if (f)
+    {
+        CHECK(fwrite(raw_labels, 1, 3, f) == 3, "fwrite 3 label bytes");
+        fclose(f);
+    }
+
+    f = fopen(lbl_path, "rb");
+    CHECK(f != NULL, "fopen tmp_lbls.bin for read");
+    if (f)
+    {
+        CHECK(mnist_read_label(f) == 7, "mnist_read_label #1 == 7");
+        CHECK(mnist_read_label(f) == 2, "mnist_read_label #2 == 2");
+        CHECK(mnist_read_label(f) == 9, "mnist_read_label #3 == 9");
+        CHECK(mnist_read_label(f) == -1, "mnist_read_label #4 EOF");
+        fclose(f);
+    }
+    CHECK(mnist_read_label(NULL) == -1, "mnist_read_label NULL file");
+
+    remove(img_path);
+    remove(lbl_path);
+    printf("mnist_read_image/label test done\n");
+}
+
+static void testing_net_predict(void)
+{
+    int img[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    int8_t cb[4] = {1, 1, 1, 1};
+    int scale[1] = {1};
+    int shift0[1] = {0};
+
+    int8_t lb1[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+    int8_t lb2[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+
+    Conv2d conv = {
+        .Cin = 1,
+        .K = 2,
+        .F = 1,
+        .b1 = cb,
+        .b2 = cb,
+        .bn = {
+            .C = 1,
+            .scale = scale,
+            .shift = shift0}};
+
+    Linear fc = {
+        .b1 = lb1,
+        .b2 = lb2,
+        .bias = NULL,
+        .in = 4,
+        .out = 2};
+
+    int conv_buf[4] = {0};
+    int scores[2] = {0};
+
+    /* 1. Baseline: shift 0 -> conv {12, 16, 24, 28} -> scores {80, -80} */
+    int pred = net_predict(&conv, &fc, img, 3, 3, conv_buf, scores);
+    CHECK(pred == 0 && scores[0] == 80 && scores[1] == -80, "net_predict shift 0");
+
+    /* 2. ReLU proof: shift -14 -> conv {-2, 2, 10, 14} -> relu {0, 2, 10, 14} -> {26, -26} */
+    int shift_neg[1] = {-14};
+    conv.bn.shift = shift_neg;
+    pred = net_predict(&conv, &fc, img, 3, 3, conv_buf, scores);
+    CHECK(pred == 0 && scores[0] == 26 && scores[1] == -26, "net_predict relu with shift -14");
+
+    /* 3. Layer mismatch: fc.in = 5 != 1 * 2 * 2 */
+    fc.in = 5;
+    CHECK(net_predict(&conv, &fc, img, 3, 3, conv_buf, scores) == -1, "net_predict fc.in mismatch");
+
+    /* 4. NULL guard */
+    CHECK(net_predict(NULL, &fc, img, 3, 3, conv_buf, scores) == -1, "net_predict NULL guard");
+
+    printf("net_predict test done\n");
+}
+
 int main(void)
 {
     testing_dot();
@@ -831,6 +954,8 @@ int main(void)
     testing_read_be32();
     testing_mnist_read_image_header();
     testing_mnist_read_label_header();
+    testing_mnist_read_image_and_label();
+    testing_net_predict();
     if (failures == 0)
         printf("ALL TESTS PASSED\n");
     else

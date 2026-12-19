@@ -1,8 +1,9 @@
 #ifndef TERNARY_H
 #define TERNARY_H
 
+#include <stdio.h>
+#include <stddef.h>
 #include <stdint.h>
-#include <stdio.h> /* FILE */
 
 /* IDX magic numbers: 00 00 <type 08 = unsigned byte> <number of dimensions> */
 #define MNIST_IMAGES_MAGIC 2051 /* 0x00000803: bytes, 3 dims (count, rows, cols) */
@@ -84,4 +85,9 @@ void linear_free(Linear *l);
 int read_be32(FILE *f, uint32_t *out);
 int mnist_read_image_header(FILE *f, uint32_t *count, uint32_t *rows, uint32_t *cols);
 int mnist_read_label_header(FILE *f, uint32_t *count);
+int mnist_read_image(FILE *f, int *out, size_t n_pixels);
+int mnist_read_label(FILE *f);
+int net_predict(const Conv2d *conv, const Linear *fc,
+                const int *img, int H, int W,
+                int *conv_buf, int *scores);
 #endif
