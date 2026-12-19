@@ -1,6 +1,6 @@
 """Unzip the four MNIST .gz files in data/mnist/ (run from the repo folder:  python unpack_mnist.py).
 
-Uses only the standard library, so it touches nothing in your torch environment.
+
 """
 import gzip
 import shutil
